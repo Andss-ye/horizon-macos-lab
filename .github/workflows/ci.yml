@@ -69,14 +69,8 @@ jobs:
   # would count as passed. A failed part re-runs alone ("Re-run failed jobs"), not the others.
   # The Linux build parts print a load line (tools/ci/load_probe.sh) for choosing runner sizes.
   #
-  # The Linux parts use Blacksmith's runners (blacksmith.sh sponsors our minutes), each on a size that fits it,
-  # for every pull request (a fork's once a maintainer approves it), the merge queue and main's pushes. They are
-  # GitHub's own image on faster machines, but report themselves as self-hosted, so the steps tell them apart by
-  # runner.name. The repository variable SELF_HOSTED_CI=all sends the Linux parts to our checks runners (label
-  # horizon-checks), whose build folder persists (CARGO_TARGET_DIR, outside the checkout).
-  # On Blacksmith each Linux Rust part keeps its build folder on a sticky disk instead (tools/ci/build_folder.sh), one disk per
-  # part: parts that ran side by side on one disk would each replace the other's build. A cold disk builds everything
-  # once; after that a pull request rebuilds what it changed.
+  # Linux verification uses standard GitHub-hosted runners unless SELF_HOSTED_CI=all selects
+  # the repository's horizon-checks pool. GitHub-hosted jobs build without a sticky disk.
   # Which parts a change reaches, decided on the smallest runner before the Rust parts start: a part that starts only to
   # find nothing to do still bills a whole minute of its runner (433 of the launcher's 577 jobs on 2026-11-19, #18843).
   # Every Rust part waits for it, so each starts 10-16 s later; the decision itself takes under a second. Only the
@@ -84,7 +78,7 @@ jobs:
   # tree whatever the sparse checkout leaves out, and fetches the blobs it needs.
   verify-scope:
     name: verify (which parts run)
-    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'blacksmith-2vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     outputs:
       rust: ${{ steps.answers.outputs.rust }}
@@ -141,7 +135,7 @@ jobs:
           done
   verify-tree:
     name: verify (tree and Python tests)
-    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -167,7 +161,7 @@ jobs:
           fi
           echo "tested=$tested" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: startsWith(runner.name, 'blacksmith-')
+        if: runner.environment == 'github-hosted'
         with:
           python-version: '3.12'
       # A pull request or a merge group adds only its own commits to main, so it reads those; a push to main that the
@@ -269,7 +263,7 @@ jobs:
     # Pass verify-scope's decision through so native-clippy can wait on this job's answer without re-running it.
     outputs:
       rust: ${{ needs.verify-scope.outputs.rust }}
-    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'blacksmith-16vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -291,7 +285,7 @@ jobs:
           echo "tested=$tested" >> "$GITHUB_OUTPUT"
       - name: Install Rust toolchain and the ALSA and udev headers the client links against
         env:
-          HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
         run: tools/ci/install_rust.sh libasound2-dev libudev-dev
       - name: Mount the build folder
         if: startsWith(runner.name, 'blacksmith-')
@@ -333,7 +327,7 @@ jobs:
           - os: windows-latest
             runner: windows-latest
           - os: macos-15
-            runner: blacksmith-6vcpu-macos-15
+            runner: macos-15
     defaults:
       run:
         shell: bash
@@ -366,7 +360,7 @@ jobs:
     name: verify (server build lint)
     needs: verify-scope
     if: github.event_name != 'merge_group' && needs.verify-scope.outputs.rust != 'false'
-    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'blacksmith-4vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -375,7 +369,7 @@ jobs:
           filter: blob:none
       - name: Install Rust toolchain
         env:
-          HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
         run: tools/ci/install_rust.sh
       - name: Mount the build folder
         if: startsWith(runner.name, 'blacksmith-')
@@ -403,7 +397,7 @@ jobs:
     name: verify (launcher)
     needs: verify-scope
     if: github.event_name != 'merge_group' && needs.verify-scope.outputs.launcher != 'false'
-    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -425,7 +419,7 @@ jobs:
           echo "tested=$tested" >> "$GITHUB_OUTPUT"
       - name: Install Rust and the headers GPUI links against
         env:
-          HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
         run: |
           tools/ci/install_rust.sh libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev \
             libasound2-dev libudev-dev
@@ -460,7 +454,7 @@ jobs:
     name: verify (Rust tests)
     needs: verify-scope
     if: needs.verify-scope.outputs.rust != 'false'
-    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'blacksmith-16vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -483,7 +477,7 @@ jobs:
       # Before the next step, so that the toolchain downloads beside apt and the next step finds it installed.
       - name: Install Rust toolchain, the ALSA and udev headers the client links against, and the mold linker
         env:
-          HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
         run: tools/ci/install_rust.sh libasound2-dev libudev-dev mold
       # As in verify-tree: a default toolchain and no GPU, so a part doesn't depend on which pool took it.
       - name: Our runners as GitHub's (a default Rust toolchain, no GPU)
@@ -595,7 +589,7 @@ jobs:
     name: verify (mod API)
     needs: verify-scope
     if: needs.verify-scope.outputs.mod_api != 'false'
-    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'blacksmith-4vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -607,7 +601,7 @@ jobs:
       # apt beside rustup (tools/ci/install_rust.sh), as verify-test: one after the other they took 10-18 s here.
       - name: Install Rust toolchain, the ALSA and udev headers the client links against, and the mold linker
         env:
-          HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
         run: tools/ci/install_rust.sh libasound2-dev libudev-dev mold
       - name: Our runners as GitHub's (a default Rust toolchain)
         run: rustup default stable
@@ -733,7 +727,7 @@ jobs:
   verify:
     needs: [verify-scope, verify-tree, verify-lint, verify-server, verify-launcher, verify-test, verify-mod-api, verify-windows-wasm-cache, native-clippy]
     if: always()
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -974,8 +968,7 @@ jobs:
   # a harness, an oracle, a probe or the runner, or carries the run-parity label (run-parity.yml, when it is added).
   parity-scope:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    # A git diff of this repository's own branch: one of our small runners (horizon-light, docs/ci-runners.md).
-    runs-on: ${{ vars.SELF_HOSTED_CI != 'off' && fromJSON('["self-hosted", "linux", "horizon-light"]') || 'blacksmith-2vcpu-ubuntu-2404' }}
+    runs-on: ubuntu-24.04
     outputs:
       run: ${{ steps.scope.outputs.run }}
       explicit: ${{ steps.scope.outputs.explicit }}
