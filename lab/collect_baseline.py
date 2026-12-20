@@ -17,6 +17,16 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_RUNS = 5
+MIN_COMPARISON_RUNS = 3
+PROFILING_ENV = (
+    "HORIZON_PROFILE", "HORIZON_TRACE", "HORIZON_SPIKES", "HORIZON_STARTUP_TRACE",
+    "HORIZON_SHADER_PACK_TIMING", "HORIZON_GPU_PASS_DETAIL",
+)
+CONDITIONS = (
+    "scenario", "seed", "render_distance", "simulation_distance", "window", "vsync",
+    "fps_cap", "offscreen", "backend", "repeats", "warmup_s", "power",
+)
 FRAME_METRICS = (
     "avg_fps", "low_1pct_fps", "low_01pct_fps",
     "p50_ms", "p95_ms", "p99_ms", "p999_ms", "max_ms",
@@ -195,32 +205,109 @@ def format_value(value):
     return "no medido" if value is None else f"{value:g}"
 
 
+def distribution(values):
+    values = [value for value in values if value is not None]
+    if not values:
+        return {"n": 0, "median": None, "min": None, "max": None, "cv_pct": None}
+    mean = statistics.mean(values)
+    return {
+        "n": len(values), "median": round(statistics.median(values), 4), "min": min(values),
+        "max": max(values), "cv_pct": (
+            round(100 * statistics.stdev(values) / abs(mean), 3)
+            if len(values) > 1 and mean else None
+        ),
+    }
+
+
+def metric_distributions(samples):
+    return {key: distribution([sample[key] for sample in samples]) for key in samples[0]}
+
+
+def summarize_runs(runs):
+    first = runs[0]
+    frames = [run["frames"] for run in runs]
+    scenes = first["frames"]["scenes"]
+    if any(run["conditions"] != first["conditions"] or
+           run["frames"]["scenes"].keys() != scenes.keys() for run in runs):
+        raise ValueError("Las condiciones o escenas cambiaron entre ejecuciones.")
+    telemetry = [run["telemetry"] for run in runs]
+    pressure = Counter()
+    for reading in telemetry:
+        pressure.update(reading["thermal_pressure_distribution"])
+    return {
+        "frames": {
+            "aggregate": metric_distributions([frame["aggregate"] for frame in frames]),
+            "scenes": {name: metric_distributions([frame["scenes"][name] for frame in frames])
+                       for name in scenes},
+        },
+        "telemetry": {
+            "power_status": ", ".join(sorted({reading["power_status"] for reading in telemetry})),
+            **{key: metric_distributions([reading[key] for reading in telemetry])
+               for key in ("power_w", "utilization_pct")},
+            "thermal_pressure_distribution": dict(pressure),
+            "temperature_c": None,
+        },
+    }
+
+
+def format_distribution(stats):
+    if stats["n"] == 0:
+        return "no medido"
+    median, low, high = (format_value(stats[key]) for key in ("median", "min", "max"))
+    cv = "—" if stats["cv_pct"] is None else f"{stats['cv_pct']:g}%"
+    return f"{median} [{low}–{high}]; CV {cv}"
+
+
 def markdown(report):
     telemetry = report["telemetry"]
+    multiple = report["version"] == 2
+    fmt = format_distribution if multiple else format_value
+    conditions = report["conditions"] if multiple else report["horizon"]["conditions"]
+    app = report["app"] if multiple else report["horizon"]["app"]
     rows = [
         "# Línea base de Horizon en macOS", "",
         f"- Fecha (UTC): {report['created']}",
         f"- Equipo: {report['hardware']['model'] or 'desconocido'}",
-        f"- Horizonte: `{report['horizon']['app'].get('commit') or 'commit no registrado'}`",
-        f"- Condiciones: `{json.dumps(report['horizon']['conditions'], ensure_ascii=False)}`",
+        f"- Horizonte: `{app.get('commit') or 'commit no registrado'}`",
+        f"- Condiciones: `{json.dumps(conditions, ensure_ascii=False)}`",
+    ]
+    if multiple:
+        rows += [
+            f"- Ejecuciones independientes: {len(report['runs'])}; telemetría: `{report['telemetry_mode']}`.",
+            "", "Cada celda muestra mediana [mín.–máx.]; CV (desviación muestral / media)."
+            " El máximo por cuadro se calcula primero dentro de cada ejecución.",
+        ]
+    rows += [
         "",
         "| Escena | FPS | 1% low | 0,1% low | p50 ms | p95 ms | p99 ms | Máx. ms | Cuadros ≥ 33,33 / 50 / 100 ms |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, metrics in {**report["frames"]["scenes"], "**Total**": report["frames"]["aggregate"]}.items():
-        times = (format_value(metrics[key]) for key in FRAME_METRICS if key != "p999_ms")
-        stutter = " / ".join(str(metrics[key]) for key in STUTTER_METRICS)
+        times = (fmt(metrics[key]) for key in FRAME_METRICS if key != "p999_ms")
+        stutter = " / ".join(fmt(metrics[key]) for key in STUTTER_METRICS)
         rows.append(f"| {name} | {' | '.join(times)} | {stutter} |")
     rows += [
         "", "El total usa cuadros/segundo para FPS, y los lows y percentiles son medias de los bloques;"
-        " no son percentiles globales reconstruidos. El máximo es el mayor cuadro registrado.",
+        " no son percentiles globales reconstruidos.",
+    ]
+    if multiple:
+        rows += [
+            "", "| Ejecución | Carga media inicial (1 min) | 1% low total | 1% low Aldea | Peor cuadro Aldea (ms) |",
+            "|---|---:|---:|---:|---:|",
+        ]
+        for index, run in enumerate(report["runs"], 1):
+            village = run["frames"]["scenes"]["village"]
+            rows.append(f"| {index} | {format_value(run['load_avg_1m'])} | "
+                        f"{run['frames']['aggregate']['low_1pct_fps']:g} | "
+                        f"{village['low_1pct_fps']:g} | {village['max_ms']:g} |")
+    rows += [
         "", "## Telemetría durante la ejecución", "",
         f"- Estado de potencia: `{telemetry['power_status']}`.",
         "- Potencia media (W): " + ", ".join(
-            f"{key}: {format_value(value)}" for key, value in telemetry["power_w"].items()
+            f"{key}: {fmt(value)}" for key, value in telemetry["power_w"].items()
         ),
         "- Utilización media (%): " + ", ".join(
-            f"{key}: {format_value(value)}" for key, value in telemetry["utilization_pct"].items()
+            f"{key}: {fmt(value)}" for key, value in telemetry["utilization_pct"].items()
         ),
         "- Presión térmica (muestras): " + (
             ", ".join(f"{key}: {value}" for key, value in telemetry["thermal_pressure_distribution"].items())
@@ -241,31 +328,64 @@ def write_reports(output, stamp, report):
 
 
 def compare(baseline, candidate):
-    def delta(before, after):
-        return {
-            key: round(after[key] - value, 3) if value is not None and after.get(key) is not None else None
-            for key, value in before.items()
-        }
+    def conditions(run):
+        return run["conditions"] if run["version"] == 2 else benchmark_conditions(run["horizon"])
 
-    conditions = ("scenario", "seed", "render_distance", "simulation_distance", "window", "vsync",
-                  "fps_cap", "offscreen", "backend", "repeats", "warmup_s", "power")
-    differences = {}
-    for key in conditions:
-        before = baseline["horizon"]["conditions"].get(key)
-        after = candidate["horizon"]["conditions"].get(key)
-        if before != after:
-            differences[key] = [before, after]
+    def differences_between(before, after, keys):
+        return {key: [before.get(key), after.get(key)] for key in keys
+                if before.get(key) != after.get(key)}
+
+    differences = differences_between(conditions(baseline), conditions(candidate), CONDITIONS)
+    hardware_differences = differences_between(
+        baseline["hardware"], candidate["hardware"], ("model", "cpu", "ram_bytes", "macos"),
+    )
+    modes = [run.get("telemetry_mode", "live") for run in (baseline, candidate)]
+    power_statuses = [run["telemetry"].get("power_status") for run in (baseline, candidate)]
     before_scenes, after_scenes = (run["frames"]["scenes"] for run in (baseline, candidate))
+    compatible = not (differences or hardware_differences or modes[0] != modes[1] or
+                      power_statuses[0] != power_statuses[1] or
+                      before_scenes.keys() != after_scenes.keys())
+
+    def stats(value, run):
+        return value if run["version"] == 2 and value is not None else distribution([value])
+
+    def delta(before, after):
+        deltas, outside_spread = {}, {}
+        for key, value in before.items():
+            a, b = stats(value, baseline), stats(after.get(key), candidate)
+            deltas[key] = (round(b["median"] - a["median"], 3)
+                           if a["n"] and b["n"] else None)
+            outside_spread[key] = (a["max"] < b["min"] or b["max"] < a["min"]
+                                   if compatible and min(a["n"], b["n"]) >= MIN_COMPARISON_RUNS
+                                   else None)
+        return deltas, outside_spread
+
+    scene_results = {name: delta(before_scenes[name], after_scenes[name])
+                     for name in sorted(before_scenes.keys() & after_scenes.keys())}
+    aggregate_delta, aggregate_spread = delta(baseline["frames"]["aggregate"], candidate["frames"]["aggregate"])
+    power_delta, power_spread = delta(baseline["telemetry"]["power_w"], candidate["telemetry"]["power_w"])
+    utilization_delta, utilization_spread = delta(
+        baseline["telemetry"]["utilization_pct"], candidate["telemetry"]["utilization_pct"],
+    )
     return {
         "condition_differences_baseline_candidate": differences,
+        "hardware_differences_baseline_candidate": hardware_differences,
+        "telemetry_mode_baseline_candidate": modes,
+        "power_status_baseline_candidate": power_statuses,
+        "run_counts_baseline_candidate": [len(run["runs"]) if run["version"] == 2 else 1
+                                          for run in (baseline, candidate)],
         "scenes_only_in_baseline": sorted(before_scenes.keys() - after_scenes.keys()),
         "scenes_only_in_candidate": sorted(after_scenes.keys() - before_scenes.keys()),
-        "scenes_delta": {name: delta(before_scenes[name], after_scenes[name])
-                         for name in sorted(before_scenes.keys() & after_scenes.keys())},
-        "aggregate_delta": delta(baseline["frames"]["aggregate"], candidate["frames"]["aggregate"]),
-        "power_w_delta": delta(baseline["telemetry"]["power_w"], candidate["telemetry"]["power_w"]),
-        "utilization_pct_delta": delta(baseline["telemetry"]["utilization_pct"],
-                                       candidate["telemetry"]["utilization_pct"]),
+        "scenes_delta": {name: result[0] for name, result in scene_results.items()},
+        "aggregate_delta": aggregate_delta,
+        "power_w_delta": power_delta,
+        "utilization_pct_delta": utilization_delta,
+        "outside_observed_spread": {
+            "aggregate": aggregate_spread,
+            "scenes": {name: result[1] for name, result in scene_results.items()},
+            "power_w": power_spread,
+            "utilization_pct": utilization_spread,
+        },
     }
 
 
@@ -278,23 +398,26 @@ def benchmark_command(args, game):
     return command + (["--offscreen"] if args.offscreen else [])
 
 
-def run_benchmark(args):
-    if not args.horizon_bin.is_file() or not os.access(args.horizon_bin, os.X_OK):
-        raise ValueError(f"No se puede ejecutar {args.horizon_bin}. Compila Horizon o usa --horizon-bin.")
-    if not (args.resources / "horizon-resources.json").is_file():
-        raise ValueError(f"No hay horizon-resources.json en {args.resources}. Prepara los recursos primero.")
-    now = datetime.now(timezone.utc)
-    stamp = now.strftime("%Y%m%dT%H%M%S%fZ")
-    output = args.output_dir.resolve()
-    output.mkdir(parents=True, exist_ok=True)
-    log_path = output / f"horizon-{stamp}.log"
-    hardware = hardware_metadata()
+def benchmark_conditions(horizon):
+    settings = horizon["conditions"]
+    conditions = {key: settings[key] for key in CONDITIONS if key in settings}
+    gpu = horizon.get("hardware", {}).get("gpu") or {}
+    if "backend" not in conditions and gpu.get("backend"):
+        conditions["backend"] = gpu["backend"]
+    return conditions
+
+
+def run_once(args, log_path, hardware, telemetry_mode):
     status, power = power_command(hardware["model"], args.skip_powermetrics, os.uname().machine)
     telemetry = {"power_status": status, "samples": []}
+    if telemetry_mode == "between_runs":
+        telemetry["samples"].append({"phase": "before", **sample_thermal()})
     with tempfile.TemporaryDirectory(prefix="horizon-baseline-") as work:
         game = Path(work) / "game"
         game.mkdir()
         env = dict(os.environ, HORIZON_NO_AUDIO="1", HORIZON_LAUNCHER_NO_SELF_UPDATE="1")
+        for name in PROFILING_ENV:
+            env.pop(name, None)
         for name in ("HORIZON_HOME", "HORIZON_LAUNCHER_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
                      "XDG_RUNTIME_DIR"):
             directory = Path(work) / name
@@ -306,8 +429,10 @@ def run_benchmark(args):
             command, cwd=game, env=env, stdout=log, stderr=subprocess.STDOUT,
         ) as process:
             stop = threading.Event()
-            sampler = threading.Thread(target=collect_telemetry, args=(process.pid, stop, telemetry, power))
-            sampler.start()
+            sampler = None
+            if telemetry_mode == "live":
+                sampler = threading.Thread(target=collect_telemetry, args=(process.pid, stop, telemetry, power))
+                sampler.start()
             try:
                 code = process.wait()
             except KeyboardInterrupt:
@@ -318,18 +443,45 @@ def run_benchmark(args):
                     process.kill()
                 raise
             finally:
-                stop.set()
-                sampler.join()
+                if sampler is not None:
+                    stop.set()
+                    sampler.join()
         reports = list(game.glob("benchmarks/*.json"))
         if code or len(reports) != 1:
             raise ValueError(f"Horizon terminó con código {code} y {len(reports)} informes; consulta {log_path}.")
         horizon = json.loads(reports[0].read_text(encoding="utf-8"))
+    if telemetry_mode == "between_runs":
+        telemetry["samples"].append({"phase": "after", **sample_thermal()})
     if telemetry["power_status"] == "pending":
         telemetry["power_status"] = "no_power_samples"
+    telemetry = summarize_telemetry(telemetry)
+    del telemetry["samples"]
+    return {
+        "app": horizon["app"], "created": horizon["created"],
+        "conditions": benchmark_conditions(horizon),
+        "load_avg_1m": horizon["conditions"].get("load_avg_1m"),
+        "frames": parse_benchmark(horizon),
+        "telemetry": telemetry, "benchmark_log": log_path.name,
+    }
+
+
+def run_benchmark(args):
+    if not args.horizon_bin.is_file() or not os.access(args.horizon_bin, os.X_OK):
+        raise ValueError(f"No se puede ejecutar {args.horizon_bin}. Compila Horizon o usa --horizon-bin.")
+    if not (args.resources / "horizon-resources.json").is_file():
+        raise ValueError(f"No hay horizon-resources.json en {args.resources}. Prepara los recursos primero.")
+    now = datetime.now(timezone.utc)
+    stamp = now.strftime("%Y%m%dT%H%M%S%fZ")
+    output = args.output_dir.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    hardware = hardware_metadata()
+    telemetry_mode = "between_runs" if (hardware["model"] or "").lower().startswith("virtualmac") else "live"
+    runs = [run_once(args, output / f"horizon-{stamp}-{index:02d}.log", hardware, telemetry_mode)
+            for index in range(1, args.runs + 1)]
     report = {
-        "format": "horizon-macos-baseline", "version": 1, "created": now.isoformat(),
-        "hardware": hardware, "horizon": horizon, "frames": parse_benchmark(horizon),
-        "telemetry": summarize_telemetry(telemetry), "benchmark_log": log_path.name,
+        "format": "horizon-macos-baseline", "version": 2, "created": now.isoformat(),
+        "hardware": hardware, "app": runs[0]["app"], "conditions": runs[0]["conditions"],
+        "telemetry_mode": telemetry_mode, "runs": runs, **summarize_runs(runs),
     }
     return write_reports(output, stamp, report)
 
@@ -337,6 +489,8 @@ def run_benchmark(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--render-distance", type=int, default=16)
+    parser.add_argument("--runs", type=int, default=DEFAULT_RUNS,
+                        help=f"ejecuciones independientes y secuenciales (por defecto: {DEFAULT_RUNS})")
     parser.add_argument("--offscreen", action="store_true")
     parser.add_argument("--resources", type=Path, default=ROOT / ".local/horizon-client/26.4.1")
     parser.add_argument("--horizon-bin", type=Path, default=ROOT / "target/release/horizon-client")
@@ -348,12 +502,14 @@ def main(argv=None):
     try:
         if args.compare:
             runs = [json.loads(path.read_text(encoding="utf-8")) for path in args.compare]
-            if any((run.get("format"), run.get("version")) != ("horizon-macos-baseline", 1)
+            if any(run.get("format") != "horizon-macos-baseline" or run.get("version") not in (1, 2)
                    for run in runs):
-                raise ValueError("--compare requiere dos informes del laboratorio, versión 1.")
+                raise ValueError("--compare requiere dos informes del laboratorio, versión 1 o 2.")
             print(json.dumps(compare(*runs), ensure_ascii=False, indent=2))
         elif not 2 <= args.render_distance <= 128:
             raise ValueError("--render-distance debe estar entre 2 y 128.")
+        elif args.runs < 1:
+            raise ValueError("--runs debe ser un entero positivo.")
         elif args.dry_run:
             print(shlex.join(benchmark_command(args, Path("<directorio-aislado>"))))
         elif sys.platform != "darwin":

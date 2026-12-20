@@ -1,7 +1,7 @@
 {
   "format": "horizon-macos-baseline",
-  "version": 1,
-  "created": "2026-12-20T21:09:39.396123+00:00",
+  "version": 2,
+  "created": "2026-12-20T21:56:13.585032+00:00",
   "hardware": {
     "cpu": "Apple M4 Pro (Virtual)",
     "model": "VirtualMac2,1",
@@ -9,991 +9,1410 @@
     "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.6.2\nBuildVersion:\t\t25G83",
     "display_info": "{\n  \"SPDisplaysDataType\" : [\n\n  ]\n}"
   },
-  "horizon": {
-    "format": "horizon-benchmark-report",
-    "version": 1,
-    "kind": "game",
-    "created": "2026-12-20T21:09:40Z",
-    "app": {
-      "name": "horizon-client",
-      "version": "0.1.0"
-    },
-    "hardware": {
-      "os": "macos",
-      "os_version": "26.6.2",
-      "arch": "aarch64",
-      "cpu": "Apple M4 Pro (Virtual)",
-      "cpu_threads": 12,
-      "cpu_cores": 12,
-      "ram_mb": 16384,
-      "storage": "ssd",
-      "form": "desktop",
-      "gpu": {
-        "name": "Apple Paravirtual device",
-        "vendor": "apple",
-        "driver": "",
-        "backend": "metal",
-        "kind": "integrated"
-      },
-      "display": {
-        "width": 1600,
-        "height": 1200,
-        "scale": 1.0,
-        "refresh_hz": 60
-      }
-    },
-    "conditions": {
-      "scenario": "standard",
-      "seed": "1234",
-      "render_distance": 16,
-      "simulation_distance": 12,
-      "window": [
-        1280,
-        720
-      ],
-      "vsync": false,
-      "offscreen": true,
-      "repeats": 1,
-      "warmup_s": 2.0,
-      "power": "ac",
-      "load_avg_1m": 3.52
-    },
-    "metrics": {
-      "chunks.forest.generated_count": {
-        "n": 1,
-        "mean": 1057.0,
-        "stdev": null,
-        "min": 1057.0,
-        "max": 1057.0,
-        "ci95": null
-      },
-      "chunks.forest.generated_per_s": {
-        "n": 1,
-        "mean": 652.045,
-        "stdev": null,
-        "min": 652.045,
-        "max": 652.045,
-        "ci95": null
-      },
-      "chunks.forest.load_ms": {
-        "n": 1,
-        "mean": 1621.053,
-        "stdev": null,
-        "min": 1621.053,
-        "max": 1621.053,
-        "ci95": null
-      },
-      "chunks.forest.meshed_count": {
-        "n": 1,
-        "mean": 24447.0,
-        "stdev": null,
-        "min": 24447.0,
-        "max": 24447.0,
-        "ci95": null
-      },
-      "chunks.mountain.generated_count": {
-        "n": 1,
-        "mean": 1057.0,
-        "stdev": null,
-        "min": 1057.0,
-        "max": 1057.0,
-        "ci95": null
-      },
-      "chunks.mountain.generated_per_s": {
-        "n": 1,
-        "mean": 377.655,
-        "stdev": null,
-        "min": 377.655,
-        "max": 377.655,
-        "ci95": null
-      },
-      "chunks.mountain.load_ms": {
-        "n": 1,
-        "mean": 2798.852,
-        "stdev": null,
-        "min": 2798.852,
-        "max": 2798.852,
-        "ci95": null
-      },
-      "chunks.mountain.meshed_count": {
-        "n": 1,
-        "mean": 24162.0,
-        "stdev": null,
-        "min": 24162.0,
-        "max": 24162.0,
-        "ci95": null
-      },
-      "chunks.ocean.generated_count": {
-        "n": 1,
-        "mean": 1057.0,
-        "stdev": null,
-        "min": 1057.0,
-        "max": 1057.0,
-        "ci95": null
-      },
-      "chunks.ocean.generated_per_s": {
-        "n": 1,
-        "mean": 515.512,
-        "stdev": null,
-        "min": 515.512,
-        "max": 515.512,
-        "ci95": null
-      },
-      "chunks.ocean.load_ms": {
-        "n": 1,
-        "mean": 2050.387,
-        "stdev": null,
-        "min": 2050.387,
-        "max": 2050.387,
-        "ci95": null
-      },
-      "chunks.ocean.meshed_count": {
-        "n": 1,
-        "mean": 24103.0,
-        "stdev": null,
-        "min": 24103.0,
-        "max": 24103.0,
-        "ci95": null
-      },
-      "chunks.village.generated_count": {
-        "n": 1,
-        "mean": 893.0,
-        "stdev": null,
-        "min": 893.0,
-        "max": 893.0,
-        "ci95": null
-      },
-      "chunks.village.generated_per_s": {
-        "n": 1,
-        "mean": 593.336,
-        "stdev": null,
-        "min": 593.336,
-        "max": 593.336,
-        "ci95": null
-      },
-      "chunks.village.load_ms": {
-        "n": 1,
-        "mean": 1505.049,
-        "stdev": null,
-        "min": 1505.049,
-        "max": 1505.049,
-        "ci95": null
-      },
-      "chunks.village.meshed_count": {
-        "n": 1,
-        "mean": 21714.0,
-        "stdev": null,
-        "min": 21714.0,
-        "max": 21714.0,
-        "ci95": null
-      },
-      "fps.forest.avg_fps": {
-        "n": 1,
-        "mean": 558.754,
-        "stdev": null,
-        "min": 558.754,
-        "max": 558.754,
-        "ci95": null
-      },
-      "fps.forest.low_01pct_fps": {
-        "n": 1,
-        "mean": 236.728,
-        "stdev": null,
-        "min": 236.728,
-        "max": 236.728,
-        "ci95": null
-      },
-      "fps.forest.low_1pct_fps": {
-        "n": 1,
-        "mean": 350.694,
-        "stdev": null,
-        "min": 350.694,
-        "max": 350.694,
-        "ci95": null
-      },
-      "fps.mountain.avg_fps": {
-        "n": 1,
-        "mean": 553.837,
-        "stdev": null,
-        "min": 553.837,
-        "max": 553.837,
-        "ci95": null
-      },
-      "fps.mountain.low_01pct_fps": {
-        "n": 1,
-        "mean": 131.611,
-        "stdev": null,
-        "min": 131.611,
-        "max": 131.611,
-        "ci95": null
-      },
-      "fps.mountain.low_1pct_fps": {
-        "n": 1,
-        "mean": 235.522,
-        "stdev": null,
-        "min": 235.522,
-        "max": 235.522,
-        "ci95": null
-      },
-      "fps.ocean.avg_fps": {
-        "n": 1,
-        "mean": 701.23,
-        "stdev": null,
-        "min": 701.23,
-        "max": 701.23,
-        "ci95": null
-      },
-      "fps.ocean.low_01pct_fps": {
-        "n": 1,
-        "mean": 300.29,
-        "stdev": null,
-        "min": 300.29,
-        "max": 300.29,
-        "ci95": null
-      },
-      "fps.ocean.low_1pct_fps": {
-        "n": 1,
-        "mean": 457.885,
-        "stdev": null,
-        "min": 457.885,
-        "max": 457.885,
-        "ci95": null
-      },
-      "fps.village.avg_fps": {
-        "n": 1,
-        "mean": 786.457,
-        "stdev": null,
-        "min": 786.457,
-        "max": 786.457,
-        "ci95": null
-      },
-      "fps.village.low_01pct_fps": {
-        "n": 1,
-        "mean": 18.46,
-        "stdev": null,
-        "min": 18.46,
-        "max": 18.46,
-        "ci95": null
-      },
-      "fps.village.low_1pct_fps": {
-        "n": 1,
-        "mean": 95.668,
-        "stdev": null,
-        "min": 95.668,
-        "max": 95.668,
-        "ci95": null
-      },
-      "game.binary_bytes": {
-        "n": 1,
-        "mean": 163315104.0,
-        "stdev": null,
-        "min": 163315104.0,
-        "max": 163315104.0,
-        "ci95": null
-      },
-      "memory.rss_peak_mb": {
-        "n": 1,
-        "mean": 1575.797,
-        "stdev": null,
-        "min": 1575.797,
-        "max": 1575.797,
-        "ci95": null
-      },
-      "memory.rss_steady_mb": {
-        "n": 1,
-        "mean": 1406.75,
-        "stdev": null,
-        "min": 1406.75,
-        "max": 1406.75,
-        "ci95": null
-      },
-      "startup.title_ms": {
-        "n": 1,
-        "mean": 9108.87,
-        "stdev": null,
-        "min": 9108.87,
-        "max": 9108.87,
-        "ci95": null
-      },
-      "startup.world_ms": {
-        "n": 1,
-        "mean": 11306.824,
-        "stdev": null,
-        "min": 11306.824,
-        "max": 11306.824,
-        "ci95": null
-      }
-    },
-    "frames": [
-      {
-        "phase": "village",
-        "repeat": 0,
-        "frames": 9438,
-        "seconds": 12.001,
-        "avg_fps": 786.457,
-        "low_1pct_fps": 95.668,
-        "low_01pct_fps": 18.46,
-        "p50_ms": 1.069,
-        "p95_ms": 2.111,
-        "p99_ms": 3.726,
-        "p999_ms": 11.601,
-        "max_ms": 358.037,
-        "cpu_p50_ms": 0.538,
-        "histogram": [
-          2009,
-          6880,
-          369,
-          112,
-          22,
-          15,
-          9,
-          5,
-          4,
-          4,
-          4,
-          0,
-          2,
-          1,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0
-        ]
-      },
-      {
-        "phase": "forest",
-        "repeat": 0,
-        "frames": 6706,
-        "seconds": 12.002,
-        "avg_fps": 558.754,
-        "low_1pct_fps": 350.694,
-        "low_01pct_fps": 236.728,
-        "p50_ms": 1.763,
-        "p95_ms": 2.033,
-        "p99_ms": 2.273,
-        "p999_ms": 3.407,
-        "max_ms": 8.151,
-        "cpu_p50_ms": 0.491,
-        "histogram": [
-          8,
-          6248,
-          431,
-          18,
-          0,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0
-        ]
-      },
-      {
-        "phase": "ocean",
-        "repeat": 0,
-        "frames": 8415,
-        "seconds": 12.0,
-        "avg_fps": 701.23,
-        "low_1pct_fps": 457.885,
-        "low_01pct_fps": 300.29,
-        "p50_ms": 1.408,
-        "p95_ms": 1.676,
-        "p99_ms": 1.834,
-        "p999_ms": 2.69,
-        "max_ms": 4.67,
-        "cpu_p50_ms": 0.374,
-        "histogram": [
-          7,
-          8369,
-          33,
-          5,
-          1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0
-        ]
-      },
-      {
-        "phase": "mountain",
-        "repeat": 0,
-        "frames": 6647,
-        "seconds": 12.002,
-        "avg_fps": 553.837,
-        "low_1pct_fps": 235.522,
-        "low_01pct_fps": 131.611,
-        "p50_ms": 1.767,
-        "p95_ms": 2.106,
-        "p99_ms": 2.941,
-        "p999_ms": 5.873,
-        "max_ms": 10.773,
-        "cpu_p50_ms": 0.599,
-        "histogram": [
-          8,
-          5878,
-          700,
-          36,
-          16,
-          3,
-          2,
-          2,
-          1,
-          1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0
-        ]
-      }
-    ]
+  "app": {
+    "name": "horizon-client",
+    "version": "0.1.0"
   },
+  "conditions": {
+    "scenario": "standard",
+    "seed": "1234",
+    "render_distance": 16,
+    "simulation_distance": 12,
+    "window": [
+      1280,
+      720
+    ],
+    "vsync": false,
+    "offscreen": true,
+    "repeats": 1,
+    "warmup_s": 2.0,
+    "power": "ac",
+    "backend": "metal"
+  },
+  "telemetry_mode": "between_runs",
+  "runs": [
+    {
+      "app": {
+        "name": "horizon-client",
+        "version": "0.1.0"
+      },
+      "created": "2026-12-20T21:56:14Z",
+      "conditions": {
+        "scenario": "standard",
+        "seed": "1234",
+        "render_distance": 16,
+        "simulation_distance": 12,
+        "window": [
+          1280,
+          720
+        ],
+        "vsync": false,
+        "offscreen": true,
+        "repeats": 1,
+        "warmup_s": 2.0,
+        "power": "ac",
+        "backend": "metal"
+      },
+      "load_avg_1m": 3.55,
+      "frames": {
+        "scenes": {
+          "village": {
+            "frames": 10794,
+            "seconds": 12.0,
+            "avg_fps": 899.472,
+            "low_1pct_fps": 279.764,
+            "low_01pct_fps": 142.18,
+            "p50_ms": 1.057,
+            "p95_ms": 1.423,
+            "p99_ms": 2.437,
+            "p999_ms": 4.734,
+            "max_ms": 10.926,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "forest": {
+            "frames": 6769,
+            "seconds": 12.0,
+            "avg_fps": 564.061,
+            "low_1pct_fps": 410.362,
+            "low_01pct_fps": 214.516,
+            "p50_ms": 1.748,
+            "p95_ms": 1.977,
+            "p99_ms": 2.086,
+            "p999_ms": 2.689,
+            "max_ms": 11.244,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "ocean": {
+            "frames": 8355,
+            "seconds": 12.0,
+            "avg_fps": 696.27,
+            "low_1pct_fps": 329.503,
+            "low_01pct_fps": 121.312,
+            "p50_ms": 1.41,
+            "p95_ms": 1.692,
+            "p99_ms": 1.887,
+            "p999_ms": 4.044,
+            "max_ms": 20.248,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "mountain": {
+            "frames": 6561,
+            "seconds": 12.001,
+            "avg_fps": 546.709,
+            "low_1pct_fps": 145.965,
+            "low_01pct_fps": 30.371,
+            "p50_ms": 1.773,
+            "p95_ms": 2.064,
+            "p99_ms": 2.624,
+            "p999_ms": 8.467,
+            "max_ms": 63.895,
+            "frames_ge_33_33_ms": 3,
+            "frames_ge_50_ms": 3,
+            "frames_ge_100_ms": 0
+          }
+        },
+        "aggregate": {
+          "frames": 32479,
+          "seconds": 48.001,
+          "avg_fps": 676.632,
+          "low_1pct_fps": 291.399,
+          "low_01pct_fps": 127.095,
+          "p50_ms": 1.497,
+          "p95_ms": 1.789,
+          "p99_ms": 2.258,
+          "p999_ms": 4.984,
+          "max_ms": 63.895,
+          "frames_ge_33_33_ms": 3,
+          "frames_ge_50_ms": 3,
+          "frames_ge_100_ms": 0
+        }
+      },
+      "telemetry": {
+        "power_status": "unavailable_in_vm",
+        "power_w": {
+          "cpu_w": null,
+          "gpu_w": null,
+          "ane_w": null,
+          "package_w": null,
+          "combined_w": null
+        },
+        "utilization_pct": {
+          "horizon_cpu_pct": null,
+          "system_gpu_pct": null
+        },
+        "thermal_pressure_distribution": {
+          "nominal": 2
+        },
+        "temperature_c": null
+      },
+      "benchmark_log": "horizon-20261220T215613585032Z-01.log"
+    },
+    {
+      "app": {
+        "name": "horizon-client",
+        "version": "0.1.0"
+      },
+      "created": "2026-12-20T21:57:28Z",
+      "conditions": {
+        "scenario": "standard",
+        "seed": "1234",
+        "render_distance": 16,
+        "simulation_distance": 12,
+        "window": [
+          1280,
+          720
+        ],
+        "vsync": false,
+        "offscreen": true,
+        "repeats": 1,
+        "warmup_s": 2.0,
+        "power": "ac",
+        "backend": "metal"
+      },
+      "load_avg_1m": 3.13,
+      "frames": {
+        "scenes": {
+          "village": {
+            "frames": 11176,
+            "seconds": 12.0,
+            "avg_fps": 931.35,
+            "low_1pct_fps": 440.41,
+            "low_01pct_fps": 260.138,
+            "p50_ms": 1.053,
+            "p95_ms": 1.207,
+            "p99_ms": 1.717,
+            "p999_ms": 2.977,
+            "max_ms": 5.583,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "forest": {
+            "frames": 6757,
+            "seconds": 12.002,
+            "avg_fps": 563.003,
+            "low_1pct_fps": 383.057,
+            "low_01pct_fps": 183.642,
+            "p50_ms": 1.753,
+            "p95_ms": 1.982,
+            "p99_ms": 2.106,
+            "p999_ms": 3.144,
+            "max_ms": 9.627,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "ocean": {
+            "frames": 8437,
+            "seconds": 12.0,
+            "avg_fps": 703.106,
+            "low_1pct_fps": 476.639,
+            "low_01pct_fps": 278.233,
+            "p50_ms": 1.409,
+            "p95_ms": 1.663,
+            "p99_ms": 1.793,
+            "p999_ms": 3.115,
+            "max_ms": 4.678,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "mountain": {
+            "frames": 6730,
+            "seconds": 12.001,
+            "avg_fps": 560.785,
+            "low_1pct_fps": 323.509,
+            "low_01pct_fps": 164.439,
+            "p50_ms": 1.764,
+            "p95_ms": 2.057,
+            "p99_ms": 2.329,
+            "p999_ms": 4.724,
+            "max_ms": 8.08,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          }
+        },
+        "aggregate": {
+          "frames": 33100,
+          "seconds": 48.003,
+          "avg_fps": 689.54,
+          "low_1pct_fps": 405.904,
+          "low_01pct_fps": 221.613,
+          "p50_ms": 1.495,
+          "p95_ms": 1.727,
+          "p99_ms": 1.986,
+          "p999_ms": 3.49,
+          "max_ms": 9.627,
+          "frames_ge_33_33_ms": 0,
+          "frames_ge_50_ms": 0,
+          "frames_ge_100_ms": 0
+        }
+      },
+      "telemetry": {
+        "power_status": "unavailable_in_vm",
+        "power_w": {
+          "cpu_w": null,
+          "gpu_w": null,
+          "ane_w": null,
+          "package_w": null,
+          "combined_w": null
+        },
+        "utilization_pct": {
+          "horizon_cpu_pct": null,
+          "system_gpu_pct": null
+        },
+        "thermal_pressure_distribution": {
+          "nominal": 2
+        },
+        "temperature_c": null
+      },
+      "benchmark_log": "horizon-20261220T215613585032Z-02.log"
+    },
+    {
+      "app": {
+        "name": "horizon-client",
+        "version": "0.1.0"
+      },
+      "created": "2026-12-20T21:58:44Z",
+      "conditions": {
+        "scenario": "standard",
+        "seed": "1234",
+        "render_distance": 16,
+        "simulation_distance": 12,
+        "window": [
+          1280,
+          720
+        ],
+        "vsync": false,
+        "offscreen": true,
+        "repeats": 1,
+        "warmup_s": 2.0,
+        "power": "ac",
+        "backend": "metal"
+      },
+      "load_avg_1m": 3.7,
+      "frames": {
+        "scenes": {
+          "village": {
+            "frames": 11255,
+            "seconds": 12.001,
+            "avg_fps": 937.855,
+            "low_1pct_fps": 513.221,
+            "low_01pct_fps": 232.18,
+            "p50_ms": 1.054,
+            "p95_ms": 1.171,
+            "p99_ms": 1.401,
+            "p999_ms": 2.457,
+            "max_ms": 9.039,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "forest": {
+            "frames": 6747,
+            "seconds": 12.002,
+            "avg_fps": 562.174,
+            "low_1pct_fps": 422.572,
+            "low_01pct_fps": 276.911,
+            "p50_ms": 1.759,
+            "p95_ms": 1.99,
+            "p99_ms": 2.117,
+            "p999_ms": 2.974,
+            "max_ms": 4.582,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "ocean": {
+            "frames": 8414,
+            "seconds": 12.001,
+            "avg_fps": 701.101,
+            "low_1pct_fps": 514.751,
+            "low_01pct_fps": 407.045,
+            "p50_ms": 1.416,
+            "p95_ms": 1.668,
+            "p99_ms": 1.804,
+            "p999_ms": 2.096,
+            "max_ms": 3.391,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "mountain": {
+            "frames": 6583,
+            "seconds": 12.002,
+            "avg_fps": 548.499,
+            "low_1pct_fps": 139.601,
+            "low_01pct_fps": 29.243,
+            "p50_ms": 1.76,
+            "p95_ms": 2.049,
+            "p99_ms": 2.186,
+            "p999_ms": 32.405,
+            "max_ms": 39.815,
+            "frames_ge_33_33_ms": 3,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          }
+        },
+        "aggregate": {
+          "frames": 32999,
+          "seconds": 48.006,
+          "avg_fps": 687.393,
+          "low_1pct_fps": 397.536,
+          "low_01pct_fps": 236.345,
+          "p50_ms": 1.497,
+          "p95_ms": 1.72,
+          "p99_ms": 1.877,
+          "p999_ms": 9.983,
+          "max_ms": 39.815,
+          "frames_ge_33_33_ms": 3,
+          "frames_ge_50_ms": 0,
+          "frames_ge_100_ms": 0
+        }
+      },
+      "telemetry": {
+        "power_status": "unavailable_in_vm",
+        "power_w": {
+          "cpu_w": null,
+          "gpu_w": null,
+          "ane_w": null,
+          "package_w": null,
+          "combined_w": null
+        },
+        "utilization_pct": {
+          "horizon_cpu_pct": null,
+          "system_gpu_pct": null
+        },
+        "thermal_pressure_distribution": {
+          "nominal": 2
+        },
+        "temperature_c": null
+      },
+      "benchmark_log": "horizon-20261220T215613585032Z-03.log"
+    },
+    {
+      "app": {
+        "name": "horizon-client",
+        "version": "0.1.0"
+      },
+      "created": "2026-12-20T21:59:57Z",
+      "conditions": {
+        "scenario": "standard",
+        "seed": "1234",
+        "render_distance": 16,
+        "simulation_distance": 12,
+        "window": [
+          1280,
+          720
+        ],
+        "vsync": false,
+        "offscreen": true,
+        "repeats": 1,
+        "warmup_s": 2.0,
+        "power": "ac",
+        "backend": "metal"
+      },
+      "load_avg_1m": 3.49,
+      "frames": {
+        "scenes": {
+          "village": {
+            "frames": 11091,
+            "seconds": 12.001,
+            "avg_fps": 924.178,
+            "low_1pct_fps": 351.149,
+            "low_01pct_fps": 166.751,
+            "p50_ms": 1.055,
+            "p95_ms": 1.202,
+            "p99_ms": 1.889,
+            "p999_ms": 4.549,
+            "max_ms": 8.772,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "forest": {
+            "frames": 6737,
+            "seconds": 12.001,
+            "avg_fps": 561.372,
+            "low_1pct_fps": 314.705,
+            "low_01pct_fps": 158.215,
+            "p50_ms": 1.752,
+            "p95_ms": 2.005,
+            "p99_ms": 2.267,
+            "p999_ms": 4.959,
+            "max_ms": 9.385,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "ocean": {
+            "frames": 8425,
+            "seconds": 12.0,
+            "avg_fps": 702.079,
+            "low_1pct_fps": 433.539,
+            "low_01pct_fps": 276.039,
+            "p50_ms": 1.408,
+            "p95_ms": 1.685,
+            "p99_ms": 1.825,
+            "p999_ms": 3.151,
+            "max_ms": 5.658,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "mountain": {
+            "frames": 6724,
+            "seconds": 12.0,
+            "avg_fps": 560.32,
+            "low_1pct_fps": 286.239,
+            "low_01pct_fps": 133.101,
+            "p50_ms": 1.761,
+            "p95_ms": 2.065,
+            "p99_ms": 2.393,
+            "p999_ms": 5.265,
+            "max_ms": 12.63,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          }
+        },
+        "aggregate": {
+          "frames": 32977,
+          "seconds": 48.002,
+          "avg_fps": 686.992,
+          "low_1pct_fps": 346.408,
+          "low_01pct_fps": 183.526,
+          "p50_ms": 1.494,
+          "p95_ms": 1.739,
+          "p99_ms": 2.093,
+          "p999_ms": 4.481,
+          "max_ms": 12.63,
+          "frames_ge_33_33_ms": 0,
+          "frames_ge_50_ms": 0,
+          "frames_ge_100_ms": 0
+        }
+      },
+      "telemetry": {
+        "power_status": "unavailable_in_vm",
+        "power_w": {
+          "cpu_w": null,
+          "gpu_w": null,
+          "ane_w": null,
+          "package_w": null,
+          "combined_w": null
+        },
+        "utilization_pct": {
+          "horizon_cpu_pct": null,
+          "system_gpu_pct": null
+        },
+        "thermal_pressure_distribution": {
+          "nominal": 2
+        },
+        "temperature_c": null
+      },
+      "benchmark_log": "horizon-20261220T215613585032Z-04.log"
+    },
+    {
+      "app": {
+        "name": "horizon-client",
+        "version": "0.1.0"
+      },
+      "created": "2026-12-20T22:01:11Z",
+      "conditions": {
+        "scenario": "standard",
+        "seed": "1234",
+        "render_distance": 16,
+        "simulation_distance": 12,
+        "window": [
+          1280,
+          720
+        ],
+        "vsync": false,
+        "offscreen": true,
+        "repeats": 1,
+        "warmup_s": 2.0,
+        "power": "ac",
+        "backend": "metal"
+      },
+      "load_avg_1m": 4.53,
+      "frames": {
+        "scenes": {
+          "village": {
+            "frames": 11153,
+            "seconds": 12.001,
+            "avg_fps": 929.335,
+            "low_1pct_fps": 439.43,
+            "low_01pct_fps": 241.803,
+            "p50_ms": 1.058,
+            "p95_ms": 1.198,
+            "p99_ms": 1.677,
+            "p999_ms": 3.111,
+            "max_ms": 7.141,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "forest": {
+            "frames": 6763,
+            "seconds": 12.001,
+            "avg_fps": 563.516,
+            "low_1pct_fps": 429.788,
+            "low_01pct_fps": 305.208,
+            "p50_ms": 1.755,
+            "p95_ms": 1.988,
+            "p99_ms": 2.092,
+            "p999_ms": 2.812,
+            "max_ms": 4.02,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "ocean": {
+            "frames": 8411,
+            "seconds": 12.001,
+            "avg_fps": 700.883,
+            "low_1pct_fps": 375.41,
+            "low_01pct_fps": 166.063,
+            "p50_ms": 1.407,
+            "p95_ms": 1.692,
+            "p99_ms": 1.881,
+            "p999_ms": 3.456,
+            "max_ms": 13.272,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "mountain": {
+            "frames": 6745,
+            "seconds": 12.001,
+            "avg_fps": 562.056,
+            "low_1pct_fps": 330.54,
+            "low_01pct_fps": 217.493,
+            "p50_ms": 1.764,
+            "p95_ms": 2.065,
+            "p99_ms": 2.325,
+            "p999_ms": 4.073,
+            "max_ms": 6.462,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          }
+        },
+        "aggregate": {
+          "frames": 33072,
+          "seconds": 48.004,
+          "avg_fps": 688.943,
+          "low_1pct_fps": 393.792,
+          "low_01pct_fps": 232.642,
+          "p50_ms": 1.496,
+          "p95_ms": 1.736,
+          "p99_ms": 1.994,
+          "p999_ms": 3.363,
+          "max_ms": 13.272,
+          "frames_ge_33_33_ms": 0,
+          "frames_ge_50_ms": 0,
+          "frames_ge_100_ms": 0
+        }
+      },
+      "telemetry": {
+        "power_status": "unavailable_in_vm",
+        "power_w": {
+          "cpu_w": null,
+          "gpu_w": null,
+          "ane_w": null,
+          "package_w": null,
+          "combined_w": null
+        },
+        "utilization_pct": {
+          "horizon_cpu_pct": null,
+          "system_gpu_pct": null
+        },
+        "thermal_pressure_distribution": {
+          "nominal": 2
+        },
+        "temperature_c": null
+      },
+      "benchmark_log": "horizon-20261220T215613585032Z-05.log"
+    },
+    {
+      "app": {
+        "name": "horizon-client",
+        "version": "0.1.0"
+      },
+      "created": "2026-12-20T22:02:24Z",
+      "conditions": {
+        "scenario": "standard",
+        "seed": "1234",
+        "render_distance": 16,
+        "simulation_distance": 12,
+        "window": [
+          1280,
+          720
+        ],
+        "vsync": false,
+        "offscreen": true,
+        "repeats": 1,
+        "warmup_s": 2.0,
+        "power": "ac",
+        "backend": "metal"
+      },
+      "load_avg_1m": 4.69,
+      "frames": {
+        "scenes": {
+          "village": {
+            "frames": 10826,
+            "seconds": 12.0,
+            "avg_fps": 902.146,
+            "low_1pct_fps": 194.938,
+            "low_01pct_fps": 45.675,
+            "p50_ms": 1.055,
+            "p95_ms": 1.206,
+            "p99_ms": 2.292,
+            "p999_ms": 6.603,
+            "max_ms": 58.009,
+            "frames_ge_33_33_ms": 2,
+            "frames_ge_50_ms": 2,
+            "frames_ge_100_ms": 0
+          },
+          "forest": {
+            "frames": 6732,
+            "seconds": 12.002,
+            "avg_fps": 560.912,
+            "low_1pct_fps": 357.855,
+            "low_01pct_fps": 165.291,
+            "p50_ms": 1.76,
+            "p95_ms": 1.995,
+            "p99_ms": 2.134,
+            "p999_ms": 3.815,
+            "max_ms": 11.976,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "ocean": {
+            "frames": 8427,
+            "seconds": 12.0,
+            "avg_fps": 702.221,
+            "low_1pct_fps": 431.54,
+            "low_01pct_fps": 265.785,
+            "p50_ms": 1.408,
+            "p95_ms": 1.679,
+            "p99_ms": 1.843,
+            "p999_ms": 3.158,
+            "max_ms": 4.969,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "mountain": {
+            "frames": 6701,
+            "seconds": 12.002,
+            "avg_fps": 558.339,
+            "low_1pct_fps": 259.299,
+            "low_01pct_fps": 128.246,
+            "p50_ms": 1.762,
+            "p95_ms": 2.073,
+            "p99_ms": 2.549,
+            "p999_ms": 6.183,
+            "max_ms": 10.367,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          }
+        },
+        "aggregate": {
+          "frames": 32686,
+          "seconds": 48.004,
+          "avg_fps": 680.902,
+          "low_1pct_fps": 310.908,
+          "low_01pct_fps": 151.249,
+          "p50_ms": 1.496,
+          "p95_ms": 1.738,
+          "p99_ms": 2.204,
+          "p999_ms": 4.94,
+          "max_ms": 58.009,
+          "frames_ge_33_33_ms": 2,
+          "frames_ge_50_ms": 2,
+          "frames_ge_100_ms": 0
+        }
+      },
+      "telemetry": {
+        "power_status": "unavailable_in_vm",
+        "power_w": {
+          "cpu_w": null,
+          "gpu_w": null,
+          "ane_w": null,
+          "package_w": null,
+          "combined_w": null
+        },
+        "utilization_pct": {
+          "horizon_cpu_pct": null,
+          "system_gpu_pct": null
+        },
+        "thermal_pressure_distribution": {
+          "nominal": 2
+        },
+        "temperature_c": null
+      },
+      "benchmark_log": "horizon-20261220T215613585032Z-06.log"
+    },
+    {
+      "app": {
+        "name": "horizon-client",
+        "version": "0.1.0"
+      },
+      "created": "2026-12-20T22:03:36Z",
+      "conditions": {
+        "scenario": "standard",
+        "seed": "1234",
+        "render_distance": 16,
+        "simulation_distance": 12,
+        "window": [
+          1280,
+          720
+        ],
+        "vsync": false,
+        "offscreen": true,
+        "repeats": 1,
+        "warmup_s": 2.0,
+        "power": "ac",
+        "backend": "metal"
+      },
+      "load_avg_1m": 4.96,
+      "frames": {
+        "scenes": {
+          "village": {
+            "frames": 11117,
+            "seconds": 12.001,
+            "avg_fps": 926.378,
+            "low_1pct_fps": 382.272,
+            "low_01pct_fps": 172.751,
+            "p50_ms": 1.056,
+            "p95_ms": 1.216,
+            "p99_ms": 1.765,
+            "p999_ms": 3.664,
+            "max_ms": 11.663,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "forest": {
+            "frames": 6733,
+            "seconds": 12.002,
+            "avg_fps": 561.007,
+            "low_1pct_fps": 408.719,
+            "low_01pct_fps": 294.723,
+            "p50_ms": 1.761,
+            "p95_ms": 2.008,
+            "p99_ms": 2.12,
+            "p999_ms": 3.182,
+            "max_ms": 3.913,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "ocean": {
+            "frames": 8441,
+            "seconds": 12.0,
+            "avg_fps": 703.403,
+            "low_1pct_fps": 487.392,
+            "low_01pct_fps": 316.49,
+            "p50_ms": 1.41,
+            "p95_ms": 1.664,
+            "p99_ms": 1.791,
+            "p999_ms": 2.971,
+            "max_ms": 3.505,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          },
+          "mountain": {
+            "frames": 6741,
+            "seconds": 12.0,
+            "avg_fps": 561.728,
+            "low_1pct_fps": 362.971,
+            "low_01pct_fps": 175.347,
+            "p50_ms": 1.765,
+            "p95_ms": 2.049,
+            "p99_ms": 2.169,
+            "p999_ms": 4.232,
+            "max_ms": 10.57,
+            "frames_ge_33_33_ms": 0,
+            "frames_ge_50_ms": 0,
+            "frames_ge_100_ms": 0
+          }
+        },
+        "aggregate": {
+          "frames": 33032,
+          "seconds": 48.003,
+          "avg_fps": 688.124,
+          "low_1pct_fps": 410.339,
+          "low_01pct_fps": 239.828,
+          "p50_ms": 1.498,
+          "p95_ms": 1.734,
+          "p99_ms": 1.961,
+          "p999_ms": 3.512,
+          "max_ms": 11.663,
+          "frames_ge_33_33_ms": 0,
+          "frames_ge_50_ms": 0,
+          "frames_ge_100_ms": 0
+        }
+      },
+      "telemetry": {
+        "power_status": "unavailable_in_vm",
+        "power_w": {
+          "cpu_w": null,
+          "gpu_w": null,
+          "ane_w": null,
+          "package_w": null,
+          "combined_w": null
+        },
+        "utilization_pct": {
+          "horizon_cpu_pct": null,
+          "system_gpu_pct": null
+        },
+        "thermal_pressure_distribution": {
+          "nominal": 2
+        },
+        "temperature_c": null
+      },
+      "benchmark_log": "horizon-20261220T215613585032Z-07.log"
+    }
+  ],
   "frames": {
+    "aggregate": {
+      "frames": {
+        "n": 7,
+        "median": 32999,
+        "min": 32479,
+        "max": 33100,
+        "cv_pct": 0.708
+      },
+      "seconds": {
+        "n": 7,
+        "median": 48.003,
+        "min": 48.001,
+        "max": 48.006,
+        "cv_pct": 0.003
+      },
+      "avg_fps": {
+        "n": 7,
+        "median": 687.393,
+        "min": 676.632,
+        "max": 689.54,
+        "cv_pct": 0.706
+      },
+      "low_1pct_fps": {
+        "n": 7,
+        "median": 393.792,
+        "min": 291.399,
+        "max": 410.339,
+        "cv_pct": 13.371
+      },
+      "low_01pct_fps": {
+        "n": 7,
+        "median": 221.613,
+        "min": 127.095,
+        "max": 239.828,
+        "cv_pct": 22.851
+      },
+      "p50_ms": {
+        "n": 7,
+        "median": 1.496,
+        "min": 1.494,
+        "max": 1.498,
+        "cv_pct": 0.09
+      },
+      "p95_ms": {
+        "n": 7,
+        "median": 1.736,
+        "min": 1.72,
+        "max": 1.789,
+        "cv_pct": 1.29
+      },
+      "p99_ms": {
+        "n": 7,
+        "median": 1.994,
+        "min": 1.877,
+        "max": 2.258,
+        "cv_pct": 6.708
+      },
+      "p999_ms": {
+        "n": 7,
+        "median": 4.481,
+        "min": 3.363,
+        "max": 9.983,
+        "cv_pct": 46.711
+      },
+      "max_ms": {
+        "n": 7,
+        "median": 13.272,
+        "min": 9.627,
+        "max": 63.895,
+        "cv_pct": 79.32
+      },
+      "frames_ge_33_33_ms": {
+        "n": 7,
+        "median": 0,
+        "min": 0,
+        "max": 3,
+        "cv_pct": 128.087
+      },
+      "frames_ge_50_ms": {
+        "n": 7,
+        "median": 0,
+        "min": 0,
+        "max": 3,
+        "cv_pct": 175.499
+      },
+      "frames_ge_100_ms": {
+        "n": 7,
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "cv_pct": null
+      }
+    },
     "scenes": {
       "village": {
-        "frames": 9438,
-        "seconds": 12.001,
-        "avg_fps": 786.457,
-        "low_1pct_fps": 95.668,
-        "low_01pct_fps": 18.46,
-        "p50_ms": 1.069,
-        "p95_ms": 2.111,
-        "p99_ms": 3.726,
-        "p999_ms": 11.601,
-        "max_ms": 358.037,
-        "frames_ge_33_33_ms": 2,
-        "frames_ge_50_ms": 2,
-        "frames_ge_100_ms": 1
+        "frames": {
+          "n": 7,
+          "median": 11117,
+          "min": 10794,
+          "max": 11255,
+          "cv_pct": 1.608
+        },
+        "seconds": {
+          "n": 7,
+          "median": 12.001,
+          "min": 12.0,
+          "max": 12.001,
+          "cv_pct": 0.004
+        },
+        "avg_fps": {
+          "n": 7,
+          "median": 926.378,
+          "min": 899.472,
+          "max": 937.855,
+          "cv_pct": 1.608
+        },
+        "low_1pct_fps": {
+          "n": 7,
+          "median": 382.272,
+          "min": 194.938,
+          "max": 513.221,
+          "cv_pct": 28.977
+        },
+        "low_01pct_fps": {
+          "n": 7,
+          "median": 172.751,
+          "min": 45.675,
+          "max": 260.138,
+          "cv_pct": 40.944
+        },
+        "p50_ms": {
+          "n": 7,
+          "median": 1.055,
+          "min": 1.053,
+          "max": 1.058,
+          "cv_pct": 0.163
+        },
+        "p95_ms": {
+          "n": 7,
+          "median": 1.206,
+          "min": 1.171,
+          "max": 1.423,
+          "cv_pct": 6.937
+        },
+        "p99_ms": {
+          "n": 7,
+          "median": 1.765,
+          "min": 1.401,
+          "max": 2.437,
+          "cv_pct": 19.28
+        },
+        "p999_ms": {
+          "n": 7,
+          "median": 3.664,
+          "min": 2.457,
+          "max": 6.603,
+          "cv_pct": 35.155
+        },
+        "max_ms": {
+          "n": 7,
+          "median": 9.039,
+          "min": 5.583,
+          "max": 58.009,
+          "cv_pct": 117.752
+        },
+        "frames_ge_33_33_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 2,
+          "cv_pct": 264.575
+        },
+        "frames_ge_50_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 2,
+          "cv_pct": 264.575
+        },
+        "frames_ge_100_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "cv_pct": null
+        }
       },
       "forest": {
-        "frames": 6706,
-        "seconds": 12.002,
-        "avg_fps": 558.754,
-        "low_1pct_fps": 350.694,
-        "low_01pct_fps": 236.728,
-        "p50_ms": 1.763,
-        "p95_ms": 2.033,
-        "p99_ms": 2.273,
-        "p999_ms": 3.407,
-        "max_ms": 8.151,
-        "frames_ge_33_33_ms": 0,
-        "frames_ge_50_ms": 0,
-        "frames_ge_100_ms": 0
+        "frames": {
+          "n": 7,
+          "median": 6747,
+          "min": 6732,
+          "max": 6769,
+          "cv_pct": 0.222
+        },
+        "seconds": {
+          "n": 7,
+          "median": 12.002,
+          "min": 12.0,
+          "max": 12.002,
+          "cv_pct": 0.007
+        },
+        "avg_fps": {
+          "n": 7,
+          "median": 562.174,
+          "min": 560.912,
+          "max": 564.061,
+          "cv_pct": 0.224
+        },
+        "low_1pct_fps": {
+          "n": 7,
+          "median": 408.719,
+          "min": 314.705,
+          "max": 429.788,
+          "cv_pct": 10.562
+        },
+        "low_01pct_fps": {
+          "n": 7,
+          "median": 214.516,
+          "min": 158.215,
+          "max": 305.208,
+          "cv_pct": 27.555
+        },
+        "p50_ms": {
+          "n": 7,
+          "median": 1.755,
+          "min": 1.748,
+          "max": 1.761,
+          "cv_pct": 0.273
+        },
+        "p95_ms": {
+          "n": 7,
+          "median": 1.99,
+          "min": 1.977,
+          "max": 2.008,
+          "cv_pct": 0.572
+        },
+        "p99_ms": {
+          "n": 7,
+          "median": 2.117,
+          "min": 2.086,
+          "max": 2.267,
+          "cv_pct": 2.904
+        },
+        "p999_ms": {
+          "n": 7,
+          "median": 3.144,
+          "min": 2.689,
+          "max": 4.959,
+          "cv_pct": 23.447
+        },
+        "max_ms": {
+          "n": 7,
+          "median": 9.385,
+          "min": 3.913,
+          "max": 11.976,
+          "cv_pct": 45.175
+        },
+        "frames_ge_33_33_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "cv_pct": null
+        },
+        "frames_ge_50_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "cv_pct": null
+        },
+        "frames_ge_100_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "cv_pct": null
+        }
       },
       "ocean": {
-        "frames": 8415,
-        "seconds": 12.0,
-        "avg_fps": 701.23,
-        "low_1pct_fps": 457.885,
-        "low_01pct_fps": 300.29,
-        "p50_ms": 1.408,
-        "p95_ms": 1.676,
-        "p99_ms": 1.834,
-        "p999_ms": 2.69,
-        "max_ms": 4.67,
-        "frames_ge_33_33_ms": 0,
-        "frames_ge_50_ms": 0,
-        "frames_ge_100_ms": 0
+        "frames": {
+          "n": 7,
+          "median": 8425,
+          "min": 8355,
+          "max": 8441,
+          "cv_pct": 0.344
+        },
+        "seconds": {
+          "n": 7,
+          "median": 12.0,
+          "min": 12.0,
+          "max": 12.001,
+          "cv_pct": 0.004
+        },
+        "avg_fps": {
+          "n": 7,
+          "median": 702.079,
+          "min": 696.27,
+          "max": 703.403,
+          "cv_pct": 0.343
+        },
+        "low_1pct_fps": {
+          "n": 7,
+          "median": 433.539,
+          "min": 329.503,
+          "max": 514.751,
+          "cv_pct": 14.977
+        },
+        "low_01pct_fps": {
+          "n": 7,
+          "median": 276.039,
+          "min": 121.312,
+          "max": 407.045,
+          "cv_pct": 36.093
+        },
+        "p50_ms": {
+          "n": 7,
+          "median": 1.409,
+          "min": 1.407,
+          "max": 1.416,
+          "cv_pct": 0.212
+        },
+        "p95_ms": {
+          "n": 7,
+          "median": 1.679,
+          "min": 1.663,
+          "max": 1.692,
+          "cv_pct": 0.755
+        },
+        "p99_ms": {
+          "n": 7,
+          "median": 1.825,
+          "min": 1.791,
+          "max": 1.887,
+          "cv_pct": 2.181
+        },
+        "p999_ms": {
+          "n": 7,
+          "median": 3.151,
+          "min": 2.096,
+          "max": 4.044,
+          "cv_pct": 18.545
+        },
+        "max_ms": {
+          "n": 7,
+          "median": 4.969,
+          "min": 3.391,
+          "max": 20.248,
+          "cv_pct": 80.268
+        },
+        "frames_ge_33_33_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "cv_pct": null
+        },
+        "frames_ge_50_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "cv_pct": null
+        },
+        "frames_ge_100_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "cv_pct": null
+        }
       },
       "mountain": {
-        "frames": 6647,
-        "seconds": 12.002,
-        "avg_fps": 553.837,
-        "low_1pct_fps": 235.522,
-        "low_01pct_fps": 131.611,
-        "p50_ms": 1.767,
-        "p95_ms": 2.106,
-        "p99_ms": 2.941,
-        "p999_ms": 5.873,
-        "max_ms": 10.773,
-        "frames_ge_33_33_ms": 0,
-        "frames_ge_50_ms": 0,
-        "frames_ge_100_ms": 0
+        "frames": {
+          "n": 7,
+          "median": 6724,
+          "min": 6561,
+          "max": 6745,
+          "cv_pct": 1.164
+        },
+        "seconds": {
+          "n": 7,
+          "median": 12.001,
+          "min": 12.0,
+          "max": 12.002,
+          "cv_pct": 0.007
+        },
+        "avg_fps": {
+          "n": 7,
+          "median": 560.32,
+          "min": 546.709,
+          "max": 562.056,
+          "cv_pct": 1.166
+        },
+        "low_1pct_fps": {
+          "n": 7,
+          "median": 286.239,
+          "min": 139.601,
+          "max": 362.971,
+          "cv_pct": 33.767
+        },
+        "low_01pct_fps": {
+          "n": 7,
+          "median": 133.101,
+          "min": 29.243,
+          "max": 217.493,
+          "cv_pct": 57.147
+        },
+        "p50_ms": {
+          "n": 7,
+          "median": 1.764,
+          "min": 1.76,
+          "max": 1.773,
+          "cv_pct": 0.244
+        },
+        "p95_ms": {
+          "n": 7,
+          "median": 2.064,
+          "min": 2.049,
+          "max": 2.073,
+          "cv_pct": 0.437
+        },
+        "p99_ms": {
+          "n": 7,
+          "median": 2.329,
+          "min": 2.169,
+          "max": 2.624,
+          "cv_pct": 7.213
+        },
+        "p999_ms": {
+          "n": 7,
+          "median": 5.265,
+          "min": 4.073,
+          "max": 32.405,
+          "cv_pct": 110.151
+        },
+        "max_ms": {
+          "n": 7,
+          "median": 10.57,
+          "min": 6.462,
+          "max": 63.895,
+          "cv_pct": 100.68
+        },
+        "frames_ge_33_33_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 3,
+          "cv_pct": 170.783
+        },
+        "frames_ge_50_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 3,
+          "cv_pct": 264.575
+        },
+        "frames_ge_100_ms": {
+          "n": 7,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "cv_pct": null
+        }
       }
-    },
-    "aggregate": {
-      "frames": 31206,
-      "seconds": 48.005,
-      "avg_fps": 650.057,
-      "low_1pct_fps": 284.942,
-      "low_01pct_fps": 171.772,
-      "p50_ms": 1.502,
-      "p95_ms": 1.982,
-      "p99_ms": 2.694,
-      "p999_ms": 5.893,
-      "max_ms": 358.037,
-      "frames_ge_33_33_ms": 2,
-      "frames_ge_50_ms": 2,
-      "frames_ge_100_ms": 1
     }
   },
   "telemetry": {
     "power_status": "unavailable_in_vm",
-    "samples": [
-      {
-        "elapsed_s": 0.0,
-        "horizon_cpu_pct": 0.0,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 1.013,
-        "horizon_cpu_pct": 55.7,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 2.009,
-        "horizon_cpu_pct": 28.4,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 3.006,
-        "horizon_cpu_pct": 1.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 4.011,
-        "horizon_cpu_pct": 11.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 5.004,
-        "horizon_cpu_pct": 8.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 6.002,
-        "horizon_cpu_pct": 2.3,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 7.01,
-        "horizon_cpu_pct": 2.6,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 8.01,
-        "horizon_cpu_pct": 2.6,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 9.012,
-        "horizon_cpu_pct": 12.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 10.003,
-        "horizon_cpu_pct": 275.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 11.01,
-        "horizon_cpu_pct": 887.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 12.016,
-        "horizon_cpu_pct": 193.4,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 13.01,
-        "horizon_cpu_pct": 882.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 14.015,
-        "horizon_cpu_pct": 284.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 15.01,
-        "horizon_cpu_pct": 135.4,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 16.011,
-        "horizon_cpu_pct": 170.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 17.012,
-        "horizon_cpu_pct": 97.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 18.01,
-        "horizon_cpu_pct": 166.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 19.006,
-        "horizon_cpu_pct": 169.7,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 20.01,
-        "horizon_cpu_pct": 182.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 21.01,
-        "horizon_cpu_pct": 48.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 22.004,
-        "horizon_cpu_pct": 181.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 23.008,
-        "horizon_cpu_pct": 175.4,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 24.004,
-        "horizon_cpu_pct": 171.7,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 25.01,
-        "horizon_cpu_pct": 167.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 26.01,
-        "horizon_cpu_pct": 164.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 27.01,
-        "horizon_cpu_pct": 157.6,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 28.015,
-        "horizon_cpu_pct": 158.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 29.012,
-        "horizon_cpu_pct": 571.5,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 30.01,
-        "horizon_cpu_pct": 936.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 31.01,
-        "horizon_cpu_pct": 155.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 32.01,
-        "horizon_cpu_pct": 101.6,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 33.012,
-        "horizon_cpu_pct": 74.0,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 34.01,
-        "horizon_cpu_pct": 65.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 35.005,
-        "horizon_cpu_pct": 84.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 36.002,
-        "horizon_cpu_pct": 76.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 37.011,
-        "horizon_cpu_pct": 76.0,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 38.01,
-        "horizon_cpu_pct": 67.4,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 39.01,
-        "horizon_cpu_pct": 72.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 40.01,
-        "horizon_cpu_pct": 82.0,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 41.011,
-        "horizon_cpu_pct": 71.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 42.01,
-        "horizon_cpu_pct": 83.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 43.0,
-        "horizon_cpu_pct": 73.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 44.006,
-        "horizon_cpu_pct": 61.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 45.011,
-        "horizon_cpu_pct": 58.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 46.01,
-        "horizon_cpu_pct": 908.7,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 47.007,
-        "horizon_cpu_pct": 232.5,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 48.01,
-        "horizon_cpu_pct": 93.3,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 49.01,
-        "horizon_cpu_pct": 72.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 50.01,
-        "horizon_cpu_pct": 61.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 51.004,
-        "horizon_cpu_pct": 68.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 52.007,
-        "horizon_cpu_pct": 67.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 53.01,
-        "horizon_cpu_pct": 55.5,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 54.01,
-        "horizon_cpu_pct": 63.6,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 55.002,
-        "horizon_cpu_pct": 62.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 56.01,
-        "horizon_cpu_pct": 73.3,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 57.01,
-        "horizon_cpu_pct": 77.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 58.01,
-        "horizon_cpu_pct": 63.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 59.007,
-        "horizon_cpu_pct": 59.0,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 60.01,
-        "horizon_cpu_pct": 57.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 61.001,
-        "horizon_cpu_pct": 62.0,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 62.01,
-        "horizon_cpu_pct": 57.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 63.01,
-        "horizon_cpu_pct": 1051.2,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 64.01,
-        "horizon_cpu_pct": 1076.6,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 65.001,
-        "horizon_cpu_pct": 264.8,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 66.002,
-        "horizon_cpu_pct": 88.4,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 67.011,
-        "horizon_cpu_pct": 56.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 68.002,
-        "horizon_cpu_pct": 59.4,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 69.001,
-        "horizon_cpu_pct": 200.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 70.007,
-        "horizon_cpu_pct": 215.6,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 71.014,
-        "horizon_cpu_pct": 202.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 72.004,
-        "horizon_cpu_pct": 203.3,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 73.012,
-        "horizon_cpu_pct": 230.4,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 74.01,
-        "horizon_cpu_pct": 227.1,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 75.01,
-        "horizon_cpu_pct": 221.9,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 76.01,
-        "horizon_cpu_pct": 196.6,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 77.01,
-        "horizon_cpu_pct": 183.0,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 78.011,
-        "horizon_cpu_pct": 177.3,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 79.01,
-        "horizon_cpu_pct": 204.7,
-        "thermal_pressure": "nominal"
-      },
-      {
-        "elapsed_s": 80.01,
-        "horizon_cpu_pct": 221.8,
-        "thermal_pressure": "nominal"
-      }
-    ],
     "power_w": {
-      "cpu_w": null,
-      "gpu_w": null,
-      "ane_w": null,
-      "package_w": null,
-      "combined_w": null
+      "cpu_w": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null,
+        "cv_pct": null
+      },
+      "gpu_w": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null,
+        "cv_pct": null
+      },
+      "ane_w": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null,
+        "cv_pct": null
+      },
+      "package_w": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null,
+        "cv_pct": null
+      },
+      "combined_w": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null,
+        "cv_pct": null
+      }
     },
     "utilization_pct": {
-      "horizon_cpu_pct": 181.841,
-      "system_gpu_pct": null
+      "horizon_cpu_pct": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null,
+        "cv_pct": null
+      },
+      "system_gpu_pct": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null,
+        "cv_pct": null
+      }
     },
     "thermal_pressure_distribution": {
-      "nominal": 81
+      "nominal": 14
     },
     "temperature_c": null
-  },
-  "benchmark_log": "horizon-20261220T210939396123Z.log"
+  }
 }

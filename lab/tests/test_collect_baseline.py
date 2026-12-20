@@ -31,6 +31,19 @@ def report():
     }
 
 
+def repeated_report(village_fps):
+    source = report()
+    conditions = lab.benchmark_conditions(source["horizon"])
+    runs = []
+    for fps in village_fps:
+        frames = deepcopy(source["frames"])
+        frames["scenes"]["village"]["low_1pct_fps"] = fps
+        runs.append({"frames": frames, "conditions": conditions, "load_avg_1m": None,
+                     "telemetry": source["telemetry"]})
+    return {**source, "version": 2, "conditions": conditions, "telemetry_mode": "between_runs",
+            "runs": runs, **lab.summarize_runs(runs)}
+
+
 class FrameTests(unittest.TestCase):
     def test_real_upstream_report(self):
         frames = report()["frames"]
@@ -99,6 +112,54 @@ Current pressure level: Serious
 
 
 class ReportTests(unittest.TestCase):
+    def test_repeated_run_statistics_and_markdown_keep_outliers(self):
+        data = repeated_report([110, 120, 100, 130, 300])
+        village = data["frames"]["scenes"]["village"]["low_1pct_fps"]
+        self.assertEqual(village, {"n": 5, "median": 120, "min": 100, "max": 300,
+                                   "cv_pct": 54.925})
+        data["app"] = data["horizon"]["app"]
+        markdown = lab.markdown(data)
+        self.assertIn("120 [100–300]; CV 54.925%", markdown)
+        self.assertIn("Ejecuciones independientes: 5", markdown)
+
+    def test_repeated_comparison_requires_separated_ranges_and_matching_conditions(self):
+        baseline = repeated_report([100, 110, 120])
+        checks = [
+            ([120, 150, 160], 40, False),  # touching extremes do not clear the spread
+            ([121, 151, 161], 41, True),
+            ([101, 110, 119], 0, False),
+            ([130, 140], 25, None),
+        ]
+        for values, delta, outside in checks:
+            with self.subTest(values=values):
+                comparison = lab.compare(baseline, repeated_report(values))
+                self.assertEqual(comparison["scenes_delta"]["village"]["low_1pct_fps"], delta)
+                self.assertIs(comparison["outside_observed_spread"]["scenes"]["village"]["low_1pct_fps"],
+                              outside)
+        candidate = repeated_report([121, 151, 161])
+        candidate["conditions"]["render_distance"] = 24
+        comparison = lab.compare(baseline, candidate)
+        self.assertIsNone(comparison["outside_observed_spread"]["scenes"]["village"]["low_1pct_fps"])
+        comparison = lab.compare(report(), baseline)
+        self.assertIsNone(comparison["outside_observed_spread"]["scenes"]["village"]["low_1pct_fps"])
+
+    def test_repeated_comparison_rejects_different_power_sampling(self):
+        baseline = repeated_report([100, 110, 120])
+        candidate = repeated_report([130, 140, 150])
+        baseline["telemetry_mode"] = candidate["telemetry_mode"] = "live"
+        candidate["telemetry"]["power_status"] = "skipped"
+
+        comparison = lab.compare(baseline, candidate)
+        self.assertEqual(comparison["power_status_baseline_candidate"], ["available", "skipped"])
+        self.assertEqual(comparison["scenes_delta"]["village"]["low_1pct_fps"], 30)
+        self.assertIsNone(comparison["outside_observed_spread"]["scenes"]["village"]["low_1pct_fps"])
+
+    def test_does_not_pool_runs_with_different_settings(self):
+        data = repeated_report([100, 110, 120])
+        data["runs"][1]["conditions"] = {**data["conditions"], "render_distance": 24}
+        with self.assertRaisesRegex(ValueError, "condiciones o escenas"):
+            lab.summarize_runs(data["runs"])
+
     def test_json_and_markdown(self):
         data = report()
         with tempfile.TemporaryDirectory() as folder:
@@ -154,20 +215,33 @@ import sys
 assert sys.argv[1:5] == ["--benchmark", "standard", "--render-distance", "16"]
 assert Path(sys.argv[6]).resolve() == Path.cwd().resolve()
 assert Path(os.environ["HORIZON_HOME"]).resolve().parent == Path.cwd().resolve().parent
+assert "HORIZON_TRACE" not in os.environ
+assert "HORIZON_SHADER_PACK_TIMING" not in os.environ
+assert "HORIZON_GPU_PASS_DETAIL" not in os.environ
+print(Path.cwd())
 Path("benchmarks").mkdir()
 shutil.copyfile({str(FIXTURE)!r}, "benchmarks/report.json")
 """, encoding="utf-8")
             fake.chmod(0o755)
-            args = ["--horizon-bin", str(fake), "--resources", str(resources),
+            args = ["--runs", "3", "--horizon-bin", str(fake), "--resources", str(resources),
                     "--output-dir", str(root / "results")]
             with patch.object(lab.sys, "platform", "darwin"), patch.object(lab, "hardware_metadata",
-                    return_value={"model": "VirtualMac2,1"}), patch.object(lab, "read_value", return_value=""):
+                    return_value={"model": "VirtualMac2,1"}), patch.object(lab, "read_value", return_value=""), \
+                    patch.dict(lab.os.environ, {"HORIZON_TRACE": "not-for-the-benchmark",
+                                                "HORIZON_SHADER_PACK_TIMING": "1",
+                                                "HORIZON_GPU_PASS_DETAIL": "1"}), \
+                    patch.object(lab, "collect_telemetry") as live_telemetry:
                 with contextlib.redirect_stdout(io.StringIO()) as stdout, contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(lab.main(args), 0)
                 outputs = stdout.getvalue().splitlines()
                 self.assertEqual(len(outputs), 2)
                 data = json.loads(Path(outputs[0]).read_text(encoding="utf-8"))
                 self.assertEqual(data["telemetry"]["power_status"], "unavailable_in_vm")
+                self.assertEqual(len(data["runs"]), 3)
+                self.assertEqual(data["frames"]["aggregate"]["low_1pct_fps"]["n"], 3)
+                logs = [root / "results" / run["benchmark_log"] for run in data["runs"]]
+                self.assertEqual(len({log.read_text().strip() for log in logs}), 3)
+                live_telemetry.assert_not_called()
                 fake.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
                 with contextlib.redirect_stderr(io.StringIO()) as stderr:
                     self.assertEqual(lab.main(args), 1)
