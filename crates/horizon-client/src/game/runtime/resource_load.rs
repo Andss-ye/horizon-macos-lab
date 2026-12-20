@@ -59,11 +59,14 @@ impl Progress {
 /// Harness and dedicated runs keep the fully-synchronous startup so their
 /// output stays byte-identical; only an ordinary launch shows the window first.
 pub(super) fn synchronous_startup(options: &Options) -> bool {
+    options.benchmark.is_some() || synchronous_world_open(options)
+}
+
+pub(super) fn synchronous_world_open(options: &Options) -> bool {
     // A headless game has no window for the loading screen.
     options.headless
         || options.frames.is_some()
         || options.world_frames.is_some()
-        || options.benchmark.is_some()
         || options.control.is_some()
         || !options.execution_role.is_client()
         || std::env::var_os("HORIZON_SCREEN_BUILD_FIXTURE").is_some()
@@ -72,6 +75,27 @@ pub(super) fn synchronous_startup(options: &Options) -> bool {
         || std::env::var_os("HORIZON_HOT_PATHS").is_some()
         || std::env::var_os("HORIZON_COMMAND_SCRIPT").is_some()
         || std::env::var_os("HORIZON_NET_REPORT").is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn benchmark_loads_resources_synchronously_but_opens_its_world_asynchronously() {
+        let mut options = Options::parse(
+            ["--benchmark", "standard", "--offscreen"]
+                .map(str::to_owned)
+                .into_iter(),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(synchronous_startup(&options));
+        assert!(!synchronous_world_open(&options));
+
+        options.frames = Some(1);
+        assert!(synchronous_world_open(&options));
+    }
 }
 
 /// Whether this run owns the player's device-loss marker (`gfx::safe_start`): a visible client
