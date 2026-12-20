@@ -77,27 +77,6 @@ pub(super) fn synchronous_world_open(options: &Options) -> bool {
         || std::env::var_os("HORIZON_NET_REPORT").is_some()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn benchmark_loads_resources_synchronously_but_opens_its_world_asynchronously() {
-        let mut options = Options::parse(
-            ["--benchmark", "standard", "--offscreen"]
-                .map(str::to_owned)
-                .into_iter(),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(synchronous_startup(&options));
-        assert!(!synchronous_world_open(&options));
-
-        options.frames = Some(1);
-        assert!(synchronous_world_open(&options));
-    }
-}
-
 /// Whether this run owns the player's device-loss marker (`gfx::safe_start`): a visible client
 /// window an ordinary launch started. Scripted, offscreen, server and split-screen guest runs
 /// sharing the folder neither write it nor take it.
@@ -1108,4 +1087,25 @@ pub(super) fn prepare_caches(
         return Err("some cache files were still being written after five minutes".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn benchmark_loads_resources_synchronously_but_opens_its_world_asynchronously() {
+        let mut options = Options::parse(
+            ["--benchmark", "standard", "--offscreen"]
+                .map(str::to_owned)
+                .into_iter(),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(synchronous_startup(&options));
+        assert!(!synchronous_world_open(&options));
+
+        options.frames = Some(1);
+        assert!(synchronous_world_open(&options));
+    }
 }
