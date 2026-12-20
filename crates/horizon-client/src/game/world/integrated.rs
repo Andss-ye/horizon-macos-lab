@@ -688,8 +688,8 @@ impl Game<'_> {
             folder: folder.to_owned(),
             new_world,
         });
-        // Harnesses, control scripts and runs without a window go on with the world open.
-        if self.window.is_none() || super::synchronous_startup(&self.options) {
+        // Benchmarks wait for the world via status while the window draws the loading screen.
+        if self.window.is_none() || super::resource_load::synchronous_world_open(&self.options) {
             while self.integrated_starting.is_some() {
                 self.poll_integrated_start()?;
                 if self.integrated_starting.is_some() {
