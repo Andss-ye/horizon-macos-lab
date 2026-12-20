@@ -19,7 +19,10 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_RUNS = 5
 MIN_COMPARISON_RUNS = 3
-PROFILING_ENV = ("HORIZON_PROFILE", "HORIZON_TRACE", "HORIZON_SPIKES", "HORIZON_STARTUP_TRACE")
+PROFILING_ENV = (
+    "HORIZON_PROFILE", "HORIZON_TRACE", "HORIZON_SPIKES", "HORIZON_STARTUP_TRACE",
+    "HORIZON_SHADER_PACK_TIMING", "HORIZON_GPU_PASS_DETAIL",
+)
 CONDITIONS = (
     "scenario", "seed", "render_distance", "simulation_distance", "window", "vsync",
     "fps_cap", "offscreen", "backend", "repeats", "warmup_s", "power",

@@ -216,6 +216,8 @@ assert sys.argv[1:5] == ["--benchmark", "standard", "--render-distance", "16"]
 assert Path(sys.argv[6]).resolve() == Path.cwd().resolve()
 assert Path(os.environ["HORIZON_HOME"]).resolve().parent == Path.cwd().resolve().parent
 assert "HORIZON_TRACE" not in os.environ
+assert "HORIZON_SHADER_PACK_TIMING" not in os.environ
+assert "HORIZON_GPU_PASS_DETAIL" not in os.environ
 print(Path.cwd())
 Path("benchmarks").mkdir()
 shutil.copyfile({str(FIXTURE)!r}, "benchmarks/report.json")
@@ -225,7 +227,9 @@ shutil.copyfile({str(FIXTURE)!r}, "benchmarks/report.json")
                     "--output-dir", str(root / "results")]
             with patch.object(lab.sys, "platform", "darwin"), patch.object(lab, "hardware_metadata",
                     return_value={"model": "VirtualMac2,1"}), patch.object(lab, "read_value", return_value=""), \
-                    patch.dict(lab.os.environ, {"HORIZON_TRACE": "not-for-the-benchmark"}), \
+                    patch.dict(lab.os.environ, {"HORIZON_TRACE": "not-for-the-benchmark",
+                                                "HORIZON_SHADER_PACK_TIMING": "1",
+                                                "HORIZON_GPU_PASS_DETAIL": "1"}), \
                     patch.object(lab, "collect_telemetry") as live_telemetry:
                 with contextlib.redirect_stdout(io.StringIO()) as stdout, contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(lab.main(args), 0)
