@@ -143,6 +143,17 @@ class ReportTests(unittest.TestCase):
         comparison = lab.compare(report(), baseline)
         self.assertIsNone(comparison["outside_observed_spread"]["scenes"]["village"]["low_1pct_fps"])
 
+    def test_repeated_comparison_rejects_different_power_sampling(self):
+        baseline = repeated_report([100, 110, 120])
+        candidate = repeated_report([130, 140, 150])
+        baseline["telemetry_mode"] = candidate["telemetry_mode"] = "live"
+        candidate["telemetry"]["power_status"] = "skipped"
+
+        comparison = lab.compare(baseline, candidate)
+        self.assertEqual(comparison["power_status_baseline_candidate"], ["available", "skipped"])
+        self.assertEqual(comparison["scenes_delta"]["village"]["low_1pct_fps"], 30)
+        self.assertIsNone(comparison["outside_observed_spread"]["scenes"]["village"]["low_1pct_fps"])
+
     def test_does_not_pool_runs_with_different_settings(self):
         data = repeated_report([100, 110, 120])
         data["runs"][1]["conditions"] = {**data["conditions"], "render_distance": 24}

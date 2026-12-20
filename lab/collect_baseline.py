@@ -337,8 +337,10 @@ def compare(baseline, candidate):
         baseline["hardware"], candidate["hardware"], ("model", "cpu", "ram_bytes", "macos"),
     )
     modes = [run.get("telemetry_mode", "live") for run in (baseline, candidate)]
+    power_statuses = [run["telemetry"].get("power_status") for run in (baseline, candidate)]
     before_scenes, after_scenes = (run["frames"]["scenes"] for run in (baseline, candidate))
     compatible = not (differences or hardware_differences or modes[0] != modes[1] or
+                      power_statuses[0] != power_statuses[1] or
                       before_scenes.keys() != after_scenes.keys())
 
     def stats(value, run):
@@ -366,6 +368,7 @@ def compare(baseline, candidate):
         "condition_differences_baseline_candidate": differences,
         "hardware_differences_baseline_candidate": hardware_differences,
         "telemetry_mode_baseline_candidate": modes,
+        "power_status_baseline_candidate": power_statuses,
         "run_counts_baseline_candidate": [len(run["runs"]) if run["version"] == 2 else 1
                                           for run in (baseline, candidate)],
         "scenes_only_in_baseline": sorted(before_scenes.keys() - after_scenes.keys()),
