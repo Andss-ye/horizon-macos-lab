@@ -1,3 +1,38 @@
+# Laboratorio de rendimiento de Horizon para macOS
+
+Este laboratorio parte de [Horizon](https://github.com/horizon-rust/horizon/tree/0611837a331a23bb9b0756d246fadb8f7d17ee81) (`0611837a`), el motor que reimplementa Minecraft: Java Edition 26.4.1 en Rust y renderiza con Metal en macOS. No instala mods ni modifica el motor: primero fija una línea base y, después, permite medir qué cambian los experimentos de Metal, memoria o consumo. No promete compatibilidad con Fabric o Forge, ni resultados de rendimiento aún no medidos.
+
+## Abrirlo en un Mac con Apple Silicon
+
+1. Instala las herramientas de Xcode (`xcode-select --install`), [Rust estable](https://rustup.rs/) 1.95 o posterior, Python 3.9 o posterior y un **JDK 25** para ARM64, por ejemplo Eclipse Temurin. Abre una vez tu copia de **Minecraft: Java Edition 26.4.1** para tener sus archivos locales. No vienen en este repositorio.
+2. Haz doble clic en **`Abrir Horizon macOS.command`** para probar el juego. O abre **`Ejecutar Baseline macOS.command`** para medir las cuatro escenas del motor y abrir el informe. La primera compilación en release puede tardar varios minutos. También puedes ejecutar los archivos con `./"Abrir Horizon macOS.command"` o `./"Ejecutar Baseline macOS.command"` desde Terminal.
+3. Si faltan recursos, elige importar tu instalación local con el JAR de servidor **26.4.1**, o selecciona una carpeta preparada. Si tienes Horizon Launcher instalado y configurado, también puedes usar su descarga con una cuenta Microsoft que posea el juego y luego indicar la carpeta que contiene `horizon-resources.json`. Consulta la [guía de preparación](docs/native-client.md#run-from-a-checkout). Los mundos del botón Abrir se guardan aparte, en `.local/macos-lab-play/`; el benchmark usa un directorio nuevo y no toca tus mundos.
+
+Opcionalmente, establece `HORIZON_RESOURCES` con la ruta de tus recursos ya preparados antes de ejecutar los accesos desde Terminal. El laboratorio se puede abrir en un M5 Pro, pero **la línea base de este proyecto se mide en la VM macOS**, no en tu Mac.
+
+## Medir y comparar
+
+La [línea base medida en la VM](lab/baselines/vm-macos-baseline.md) obtuvo **284,942 FPS de 1% low agregado** en modo `--offscreen`; usa su [JSON](lab/baselines/vm-macos-baseline.json) para comparar futuras ejecuciones.
+
+```sh
+python3 lab/collect_baseline.py --offscreen --render-distance 16
+python3 lab/collect_baseline.py --compare lab/baselines/vm-macos-baseline.json ruta/baseline-candidata.json
+```
+
+El colector ejecuta el benchmark `standard` de Horizon: aldea, bosque, océano y montaña con semilla fija. El JSON y el Markdown se guardan por defecto en `lab/results/`. Incluyen FPS medios, **1% low** y **0,1% low** (FPS efectivos en los cuadros más lentos), percentiles de tiempo por cuadro y recuentos de cuadros de al menos 33,33/50/100 ms como señales de tirones. Los lows y percentiles agregados son medias de bloques; Horizon no guarda los cuadros crudos en el JSON del benchmark para calcular percentiles globales exactos.
+
+- En una **VM**, el informe marca la potencia como no disponible y registra el uso de CPU de Horizon y la utilización general de GPU si el sistema publica su contador. Un contador no expuesto se marca como no medido, no como cero. Tampoco se miden grados Celsius; la presión térmica es un nivel, no una temperatura.
+- En un **Mac físico**, puedes aceptar el aviso de `sudo` para muestrear potencia con `powermetrics`; solo el muestreador usa privilegios. Es opcional y la prueba sigue si no hay permisos. Se muestran los valores de CPU, GPU, ANE, paquete y total únicamente si macOS los devuelve.
+- `--compare` devuelve **candidato menos línea base**, por escena y agregado, y avisa si cambian condiciones del benchmark. Conserva misma VM, resolución, distancia y modo de render para comparar. `--offscreen` renderiza con Metal sin presentar en pantalla; no compares directamente con una prueba con ventana.
+
+Consulta `python3 lab/collect_baseline.py --help` para elegir binario, recursos, destino, omitir potencia o mostrar el comando sin ejecutarlo con `--dry-run`.
+
+---
+
+## Proyecto original
+
+A continuación se conserva el README de Horizon y la atribución al equipo original.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/title-dark.png">
