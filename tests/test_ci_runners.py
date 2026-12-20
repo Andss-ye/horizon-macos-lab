@@ -979,6 +979,13 @@ class VerifyGateTests(unittest.TestCase):
     def passes(self, **results):
         return self.bash(self.gate["run"], {**self.PASSED, **results}).returncode == 0
 
+    def test_rust_tests_reclaim_space_only_on_a_disposable_runner(self):
+        steps = self.jobs["verify-test"]["steps"]
+        cleanup, = [step for step in steps if "sudo rm -rf" in step.get("run", "")]
+        build, = [step for step in steps if "--message-format=json-render-diagnostics" in step.get("run", "")]
+        self.assertEqual(cleanup["if"], "runner.environment == 'github-hosted'")
+        self.assertLess(steps.index(cleanup), steps.index(build))
+
     def test_the_gate_reads_every_part_and_always_runs(self):
         self.assertEqual(self.jobs["verify"]["needs"], list(VERIFY_NEEDS))
         # Without always() a failed or skipped part would skip verify, which GitHub counts as passed.
