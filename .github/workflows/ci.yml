@@ -457,7 +457,7 @@ jobs:
     runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
-      - name: Free space for Rust workspace tests
+      - name: Limit resources for Rust workspace tests
         if: runner.environment == 'github-hosted'
         run: |
           df -h "$RUNNER_TEMP"
@@ -465,6 +465,8 @@ jobs:
           df -h "$RUNNER_TEMP"
           echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
           echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+          echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=2" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -522,10 +524,16 @@ jobs:
       # tests 17 s, content-root 4 s, doc tests 13 s).
       - name: Test Rust core and voxel kernel correctness
         env:
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
           TESTED: ${{ steps.queued.outputs.tested }}
           # main's pushes record per-crate build times (#18047); the later runs rebuild nothing, so only the first has it.
           TIMINGS: ${{ github.ref == 'refs/heads/main' && '--timings' || '' }}
         run: |
+          if [ "$HOSTED" = true ]; then
+            stdbuf -oL free -m -s 30 &
+            probe=$!
+            trap 'kill "$probe" 2>/dev/null || true; df -h . || true' EXIT
+          fi
           # A commit the queue already tested is only built, with the same arguments, so the build folder keeps main's build.
           if [ "$TESTED" = true ]; then
             cargo +stable test --locked --workspace --lib --bins --tests --no-run $TIMINGS
