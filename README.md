@@ -12,18 +12,18 @@ Opcionalmente, establece `HORIZON_RESOURCES` con la ruta de tus recursos ya prep
 
 ## Medir y comparar
 
-La [línea base medida en la VM](lab/baselines/vm-macos-baseline.md) obtuvo **284,942 FPS de 1% low agregado** en modo `--offscreen`; usa su [JSON](lab/baselines/vm-macos-baseline.json) para comparar futuras ejecuciones.
+La [línea base medida en la VM](lab/baselines/vm-macos-baseline.md) muestra el **1% low agregado** y su dispersión en modo `--offscreen`; usa su [JSON](lab/baselines/vm-macos-baseline.json) para comparar futuras tandas.
 
 ```sh
-python3 lab/collect_baseline.py --offscreen --render-distance 16
+python3 lab/collect_baseline.py --offscreen --render-distance 16 --runs 7
 python3 lab/collect_baseline.py --compare lab/baselines/vm-macos-baseline.json ruta/baseline-candidata.json
 ```
 
-El colector ejecuta el benchmark `standard` de Horizon: aldea, bosque, océano y montaña con semilla fija. El JSON y el Markdown se guardan por defecto en `lab/results/`. Incluyen FPS medios, **1% low** y **0,1% low** (FPS efectivos en los cuadros más lentos), percentiles de tiempo por cuadro y recuentos de cuadros de al menos 33,33/50/100 ms como señales de tirones. Los lows y percentiles agregados son medias de bloques; Horizon no guarda los cuadros crudos en el JSON del benchmark para calcular percentiles globales exactos.
+El colector ejecuta el benchmark `standard` de Horizon: aldea, bosque, océano y montaña con semilla fija. Por defecto hace cinco ejecuciones secuenciales (`--runs`), cada una con un proceso y directorios nuevos. El JSON conserva cada ejecución y el Markdown muestra la mediana, el mínimo, el máximo y el coeficiente de variación (CV) entre ejecuciones. Los informes y registros se guardan por defecto en `lab/results/`. Incluyen FPS medios, **1% low** y **0,1% low** (FPS efectivos en los cuadros más lentos), percentiles de tiempo por cuadro y recuentos de cuadros de al menos 33,33/50/100 ms como señales de tirones. Dentro de cada ejecución, los lows y percentiles agregados son medias de bloques, no percentiles globales reconstruidos.
 
-- En una **VM**, el informe marca la potencia como no disponible y registra el uso de CPU de Horizon y la utilización general de GPU si el sistema publica su contador. Un contador no expuesto se marca como no medido, no como cero. Tampoco se miden grados Celsius; la presión térmica es un nivel, no una temperatura.
+- En una **VM**, la potencia no está disponible. Para evitar que el muestreo compita con el juego, solo se consulta la presión térmica antes y después de cada ejecución; no se mide utilización de CPU o GPU ni temperatura. No se heredan las opciones de perfilado del entorno. Evita ejecutar otras tareas pesadas en paralelo; la carga media inicial se registra, pero no controla la actividad de la VM ni del anfitrión.
 - En un **Mac físico**, puedes aceptar el aviso de `sudo` para muestrear potencia con `powermetrics`; solo el muestreador usa privilegios. Es opcional y la prueba sigue si no hay permisos. Se muestran los valores de CPU, GPU, ANE, paquete y total únicamente si macOS los devuelve.
-- `--compare` devuelve **candidato menos línea base**, por escena y agregado, y avisa si cambian condiciones del benchmark. Conserva misma VM, resolución, distancia y modo de render para comparar. `--offscreen` renderiza con Metal sin presentar en pantalla; no compares directamente con una prueba con ventana.
+- `--compare` devuelve **mediana candidata menos mediana base**, por escena y agregado. `outside_observed_spread` solo marca una diferencia como superior a la dispersión si los rangos mín.–máx. no se tocan, hay al menos tres observaciones por lado y coinciden las condiciones, el equipo y el modo de muestreo registrados. `false` indica rangos que se solapan; `null`, información insuficiente o condiciones distintas (incluidas las líneas base antiguas de una sola ejecución). No es una prueba de significación estadística. Usa la misma VM y el mismo número de ejecuciones para comparaciones consistentes.
 
 Consulta `python3 lab/collect_baseline.py --help` para elegir binario, recursos, destino, omitir potencia o mostrar el comando sin ejecutarlo con `--dry-run`.
 
