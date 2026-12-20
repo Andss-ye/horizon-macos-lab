@@ -157,6 +157,12 @@ class OwnRunnerTests(unittest.TestCase):
                 with self.subTest(workflow=path.name, job=name):
                     self.assertNotRegex(runs_on(block), r"blacksmith-\d+vcpu-ubuntu-2404|horizon-light")
 
+    def test_checks_pool_requires_explicit_opt_in(self):
+        self.assertEqual(
+            {where for where, _, _, _, _, pools in routed() if "checks" in pools},
+            {f"ci.yml {job}" for job in VERIFY_PARTS},
+        )
+
     def test_light_runners_take_main_code_only(self):
         for where, on, _, block, _, pools in routed():
             if "light" not in pools:
