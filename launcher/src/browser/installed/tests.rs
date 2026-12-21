@@ -528,6 +528,63 @@ fn fabric_function_only_jars_install_as_enabled_horizon_mods() {
 }
 
 #[test]
+fn fabric_world_datapacks_install_and_remove_only_the_new_world_template() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let world = home.join("saves/old/datapacks");
+    fs::create_dir_all(&world).unwrap();
+    let mut fake = Fake::default();
+    let mut ruby = project("ruby", Kind::Mod);
+    ruby.loaders = vec!["fabric".into()];
+    fake.add(ruby);
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let recipe = "data/minecraft/recipe/stick.json";
+    for (name, text) in [
+        ("fabric.mod.json", r#"{"id":"ruby","version":"1.0"}"#),
+        (
+            "pack.mcmeta",
+            r#"{"pack":{"description":"Recipes","min_format":129,"max_format":129}}"#,
+        ),
+        (
+            recipe,
+            r#"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:oak_planks"],"result":{"id":"minecraft:stick"}}"#,
+        ),
+    ] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    let jar = zip.finish().unwrap().into_inner();
+    fake.release("ruby", "1", &[], &jar, false);
+    let ruby = fake.project("ruby").unwrap();
+    let path = home.join("new-world-datapacks/ruby");
+    fs::create_dir_all(&path).unwrap();
+    assert!(install(&fake, &ruby, false, home, NONE)
+        .unwrap_err()
+        .contains("wasn't installed by the browser"));
+    fs::remove_dir(&path).unwrap();
+
+    let entries = install(&fake, &ruby, false, home, NONE).unwrap();
+    assert_eq!(entries[0].file, "new-world-datapacks/ruby");
+    assert_eq!(entries[0].kind, ruby.kind);
+    assert_eq!(entries[0].verdict.as_deref(), Some("Works"));
+    assert!(path.join(recipe).is_file());
+    assert!(path.join("pack.mcmeta").is_file());
+    assert!(!path.join("fabric.mod.json").exists());
+    assert!(!home.join("horizon-mods/ruby").exists());
+    assert!(!home.join("horizon-mods.txt").exists());
+    assert_eq!(world.read_dir().unwrap().count(), 0);
+    fake.release("ruby", "2", &[], &jar, false);
+    let updated = install(&fake, &ruby, true, home, NONE).unwrap();
+    assert_eq!(updated[0].number, "2");
+    assert_eq!(updated[0].file, entries[0].file);
+    remove(home, "ruby").unwrap();
+    assert!(!path.exists());
+    assert!(Installed::load(home).unwrap().entries.is_empty());
+}
+
+#[test]
 fn java_mods_are_ported_turned_on_refused_on_clashes_and_removed() {
     let home = home("java");
     let mut fake = Fake::default();

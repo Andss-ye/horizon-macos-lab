@@ -1496,7 +1496,12 @@ impl Launcher {
                             );
                         }
                         let p = source.project(&entry.project)?;
-                        if p.kind != entry.kind || !can_install_in(p.kind, p.source, java.as_ref())
+                        let legacy_fabric_datapack = entry.kind == PackKind::DataPack
+                            && p.kind == PackKind::Mod
+                            && entry.file.split('/').next()
+                                == Some(horizon_port_pack::datapacks::NEW_WORLD_PACKS);
+                        if (p.kind != entry.kind && !legacy_fabric_datapack)
+                            || !can_install_in(p.kind, p.source, java.as_ref())
                         {
                             return Err(tr(
                                 "This pack cannot be installed in the selected instance.",
@@ -2847,6 +2852,10 @@ impl Launcher {
                 .children(
                     support
                         .reason()
+                        .or_else(|| match m.checks.get(&(p.source, p.id.clone())) {
+                            Some(Checking::Done(c)) if c.world_datapack => Some(c.summary.as_str()),
+                            _ => None,
+                        })
                         .map(|r| div().text_color(t.ink_soft).child(r.to_string())),
                 )
                 .children(

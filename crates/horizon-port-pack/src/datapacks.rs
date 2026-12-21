@@ -5,7 +5,10 @@
 //! world it creates (`horizon_client::datapack::NEW_WORLD_PACKS`). A world made earlier is left
 //! as it is: its terrain was generated without them.
 use crate::{inventory::Record, pipeline, pipeline::Log, upgrade};
+use horizon_assets::pack_metadata::{DATA_PACK_FORMAT, overlays_for};
+use horizon_assets::resource_source::stays_inside;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     fs,
@@ -13,10 +16,146 @@ use std::{
 };
 
 const REPORT: &str = "datapacks.json";
+pub const NEW_WORLD_PACKS: &str = "new-world-datapacks";
+pub const CHECK_OUTPUT: &str = "datapack";
 
 /// The profile's packs for new worlds, in the profile's game folder (`<work>/home`).
 pub fn folder(work: &Path) -> PathBuf {
-    work.join("home").join("new-world-datapacks")
+    work.join("home").join(NEW_WORLD_PACKS)
+}
+
+/// A Fabric data pack that needs its own world pack layer rather than mod namespaces.
+pub(crate) fn check_fabric(
+    jar: &Path,
+    names: &[String],
+    out: &Path,
+) -> Result<Option<bool>, String> {
+    if !names.iter().any(|n| n == "fabric.mod.json")
+        || !names.iter().any(|n| n == "pack.mcmeta")
+        || !names.iter().any(|n| n.contains("data/"))
+        || names.iter().any(|n| {
+            let n = n.to_ascii_lowercase();
+            n.ends_with(".class") || n.ends_with(".jar") || n.starts_with("meta-inf/jars/")
+        })
+    {
+        return Ok(None);
+    }
+    let files = upgrade::read_pack(jar)?;
+    let Some(fabric) = files
+        .get("fabric.mod.json")
+        .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+    else {
+        return Ok(None);
+    };
+    if fabric.get("accessWidener").is_some()
+        || ["entrypoints", "languageAdapters"].iter().any(|key| {
+            fabric
+                .get(key)
+                .is_some_and(|v| !v.as_object().is_some_and(serde_json::Map::is_empty))
+        })
+        || ["mixins", "jars"].iter().any(|key| {
+            fabric
+                .get(key)
+                .is_some_and(|v| !v.as_array().is_some_and(Vec::is_empty))
+        })
+    {
+        return Ok(None);
+    }
+    let Some(meta) = files.get("pack.mcmeta").and_then(|bytes| {
+        serde_json::Deserializer::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
+            .into_iter::<Value>()
+            .next()?
+            .ok()
+    }) else {
+        return Ok(None);
+    };
+    if !pack_description(&meta["pack"]["description"]) {
+        return Ok(None);
+    }
+    let Ok(overlays) = overlays_for(&meta, DATA_PACK_FORMAT) else {
+        return Ok(None);
+    };
+    let portable = |name: &str, bytes: &[u8], overlay: bool| {
+        let Some((ns, rest)) = name.strip_prefix("data/").and_then(|p| p.split_once('/')) else {
+            return false;
+        };
+        let Some((kind, _)) = rest.split_once('/') else {
+            return false;
+        };
+        (overlay || (ns == "minecraft" && kind != "tags"))
+            && match kind {
+                "function" => rest.ends_with(".mcfunction") && std::str::from_utf8(bytes).is_ok(),
+                "advancement" | "dimension" | "dimension_type" | "enchantment" | "loot_table"
+                | "painting_variant" | "predicate" | "recipe" | "structure" | "tags"
+                | "worldgen" => {
+                    (kind == "structure" && rest.ends_with(".nbt"))
+                        || (rest.ends_with(".json")
+                            && serde_json::from_slice::<Value>(bytes).is_ok_and(|v| v.is_object()))
+                }
+                _ => false,
+            }
+    };
+    let prefixes: Vec<_> = overlays.iter().map(|dir| format!("{dir}/")).collect();
+    let mut visible = BTreeMap::new();
+    for (name, bytes) in &files {
+        if name.starts_with("data/") {
+            visible.insert(name.as_str(), (bytes.as_slice(), false));
+        }
+    }
+    for prefix in &prefixes {
+        for (name, bytes) in files.range(prefix.clone()..) {
+            if !name.starts_with(prefix) {
+                break;
+            }
+            let name = &name[prefix.len()..];
+            if name.starts_with("data/") {
+                visible.insert(name, (bytes.as_slice(), true));
+            }
+        }
+    }
+    if !visible
+        .into_iter()
+        .any(|(name, (bytes, overlay))| portable(name, bytes, overlay))
+    {
+        return Ok(None);
+    }
+    let in_tree = |name: &str, tree: &str| {
+        name.starts_with(tree)
+            || name.split_once('/').is_some_and(|(dir, rest)| {
+                rest.starts_with(tree)
+                    && meta["overlays"]["entries"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|entry| entry["directory"].as_str() == Some(dir))
+            })
+    };
+    let has_assets = files.keys().any(|name| in_tree(name, "assets/"));
+    let payload = files
+        .into_iter()
+        .filter(|(name, _)| {
+            name == "pack.mcmeta"
+                || name == "pack.png"
+                || (stays_inside(name) && in_tree(name, "data/"))
+        })
+        .collect();
+    upgrade::write_pack(payload, out)?;
+    Ok(Some(has_assets))
+}
+
+fn pack_description(value: &Value) -> bool {
+    match value {
+        Value::String(_) => true,
+        Value::Array(parts) => !parts.is_empty() && parts.iter().all(pack_description),
+        Value::Object(fields) => {
+            ["text", "translate", "selector", "keybind", "nbt"]
+                .iter()
+                .any(|k| fields.get(*k).is_some_and(Value::is_string))
+                || fields.get("score").is_some_and(Value::is_object)
+                || fields.get("object").is_some_and(Value::is_string)
+        }
+        _ => false,
+    }
 }
 
 /// What became of one data-only jar.
@@ -84,11 +223,14 @@ fn drop_carry(work: &Path, key: &str) -> Result<(), String> {
 
 /// Drops the packs of jars that are no longer data-only in this pack (gone from it, or read again
 /// with classes), so new worlds stop getting them.
-fn prune(work: &Path, keys: &[&str]) -> Result<(), String> {
-    for e in fs::read_dir(folder(work)).into_iter().flatten().flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        if !keys.contains(&name.as_str()) {
-            let path = e.path();
+fn prune(work: &Path, keys: &[&str], managed: &BTreeMap<String, Installed>) -> Result<(), String> {
+    for (name, entry) in managed {
+        let path = folder(work).join(name);
+        if entry.error.is_empty()
+            && plain_name(name)
+            && !keys.contains(&name.as_str())
+            && path.exists()
+        {
             fs::remove_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
@@ -137,7 +279,8 @@ pub fn install(
         .filter(|r| is_data_only(r, minecraft))
         .map(|r| r.key.as_str())
         .collect();
-    prune(work, &keys)?;
+    let managed = load(work);
+    prune(work, &keys, &managed)?;
     for r in records.iter().filter(|r| is_data_only(r, minecraft)) {
         let (Some(jar), Some(info)) = (&r.jar, &r.info) else {
             continue;
@@ -147,11 +290,20 @@ pub fn install(
             ..Installed::default()
         };
         let upgrade_it = upgrades(minecraft) == Some(true);
-        let result = if plain_name(&r.key) {
-            drop_carry(work, &r.key)
-                .and_then(|()| install_one(jar, &folder(work).join(&r.key), upgrade_it))
-        } else {
+        let target = folder(work).join(&r.key);
+        let result = if !plain_name(&r.key) {
             Err(format!("{:?} is not a plain folder name", r.key))
+        } else if target.exists()
+            && !managed
+                .get(&r.key)
+                .is_some_and(|entry| entry.error.is_empty())
+        {
+            Err(format!(
+                "{} already exists and is not managed by this modpack",
+                target.display()
+            ))
+        } else {
+            drop_carry(work, &r.key).and_then(|()| install_one(jar, &target, upgrade_it))
         };
         match result {
             Ok(notes) => {
@@ -305,6 +457,27 @@ mod tests {
             fs::read_to_string(pack.join("data/m/worldgen/noise/ice.json")).unwrap(),
             NOISE
         );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn reporting_and_pruning_do_not_claim_unmanaged_packs() {
+        let root = root("unmanaged");
+        let work = root.join("work");
+        let files = [("pack.mcmeta", META), ("data/m/function/a.mcfunction", "")];
+        let records = [record("browser", jar(&root, "browser", &files))];
+        let browser = folder(&work).join("browser");
+        fs::create_dir_all(&browser).unwrap();
+        fs::write(browser.join("pack.mcmeta"), "browser data").unwrap();
+        assert_eq!(install(&work, &[], "26.4", &|_| {}), Ok(0));
+        for _ in 0..2 {
+            assert_eq!(install(&work, &records, "26.4", &|_| {}), Ok(0));
+            assert!(load(&work)["browser"].error.contains("not managed"));
+            assert_eq!(
+                fs::read_to_string(browser.join("pack.mcmeta")).unwrap(),
+                "browser data"
+            );
+        }
         fs::remove_dir_all(&root).unwrap();
     }
 

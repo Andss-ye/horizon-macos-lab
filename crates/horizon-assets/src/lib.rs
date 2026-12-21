@@ -12,6 +12,7 @@ pub mod math;
 pub mod model;
 pub mod model_loaders;
 pub mod obj;
+pub mod pack_metadata;
 pub mod palette;
 pub mod resolve;
 pub mod resource_source;

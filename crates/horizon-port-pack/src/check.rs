@@ -1,7 +1,7 @@
 //! One mod jar on its own, as the launcher's mod browser installs it: what
 //! of it Horizon runs, said before install (Works, Partly, Doesn't run),
-//! from the jar itself. The jar is carried over ([`crate::carry`]) into a
-//! folder content mod, and its classes are read ([`crate::classes`]) for
+//! from the jar itself. The jar is carried into a folder content mod or world
+//! datapack, and its classes are read ([`crate::classes`]) for
 //! what the carry can't take: block entities, entities, Mixins, behaviour.
 //!
 //! - **Works**: content only. Its blocks, items, recipes, loot, tags and
@@ -9,7 +9,7 @@
 //! - **Partly**: the content ports; the code features listed don't.
 //! - **Doesn't run**: nothing to port (everything it does is Java code), or
 //!   the jar can't be carried at all.
-use crate::{carry, classes, jar};
+use crate::{carry, classes, datapacks, jar};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -53,6 +53,9 @@ pub struct Check {
     /// not share one.
     pub namespaces: Vec<String>,
     pub code: classes::Code,
+    /// Installed as a world datapack instead of a folder mod.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub world_datapack: bool,
 }
 
 /// The loader a jar is made for, from its metadata file.
@@ -122,12 +125,32 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         depends: info.depends.clone(),
         namespaces: Vec::new(),
         code,
+        world_datapack: false,
     };
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let done = |check: Check| -> Result<Check, String> {
         crate::pipeline::write_json(&out.join("check.json"), &check)?;
         Ok(check)
     };
+    if let Some(has_assets) =
+        datapacks::check_fabric(jar_path, &names, &out.join(datapacks::CHECK_OUTPUT))?
+    {
+        check.world_datapack = true;
+        check.verdict = if has_assets {
+            Verdict::Partly
+        } else {
+            Verdict::Works
+        };
+        check.summary =
+            "Installs as a world datapack for new worlds; existing worlds are unchanged.".into();
+        check.ports.push("1 world datapack".into());
+        if has_assets {
+            check
+                .skipped
+                .push("Resource assets are not installed with the world datapack.".into());
+        }
+        return done(check);
+    }
     if carry::old_layout(&names) {
         check.summary = carry::OLD_LAYOUT.into();
         return done(check);
@@ -331,6 +354,138 @@ displayName = "Ruby"
     const FABRIC_WITH_ENTRYPOINT: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0",
         "entrypoints": {"main": ["ruby.Init"]}}"#;
     const FABRIC_DATA: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0"}"#;
+    const WORLD_META: (&str, &[u8]) = (
+        "pack.mcmeta",
+        br#"{"pack":{"description":"Recipes","min_format":129,"max_format":129}}"#,
+    );
+    const WORLD_RECIPE: (&str, &[u8]) = (
+        "data/minecraft/recipe/stick.json",
+        br#"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:oak_planks"],
+            "result":{"id":"minecraft:stick"}}"#,
+    );
+
+    #[test]
+    fn fabric_vanilla_replacements_install_as_world_datapacks() {
+        let dir = temp("fabric-vanilla-world-pack");
+        let source = jar(
+            &dir,
+            &[("fabric.mod.json", FABRIC_DATA), WORLD_META, WORLD_RECIPE],
+        );
+        let out = dir.join("out");
+        let result = check(&source, &out).unwrap();
+        assert_eq!(result.verdict, Verdict::Works);
+        assert!(result.world_datapack);
+        assert!(
+            result
+                .summary
+                .contains("Installs as a world datapack for new worlds")
+        );
+        assert_eq!(
+            fs::read(out.join("datapack").join(WORLD_RECIPE.0)).unwrap(),
+            WORLD_RECIPE.1
+        );
+        assert!(!out.join("carry").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_empty_code_lists_and_component_descriptions_port() {
+        let dir = temp("fabric-world-pack-component");
+        let fabric = br#"{"id":"ruby","version":"1.0","entrypoints":{},
+            "mixins":[],"jars":[],"languageAdapters":{}}"#;
+        for (i, (desc, works)) in [
+            (r#"{"translate":"pack.recipes"}"#, true),
+            (r#"["Recipes",{"translate":"pack.recipes"}]"#, true),
+            ("[]", false),
+            ("42", false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let meta = format!(r#"{{"pack":{{"description":{desc}}}}}"#);
+            let source = jar(
+                &dir,
+                &[
+                    ("fabric.mod.json", fabric),
+                    ("pack.mcmeta", meta.as_bytes()),
+                    WORLD_RECIPE,
+                ],
+            );
+            let result = check(&source, &dir.join(format!("out{i}"))).unwrap();
+            assert_eq!(result.world_datapack, works, "{desc}");
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_overlays_are_kept_and_only_matching_data_counts() {
+        let dir = temp("fabric-overlay-world-pack");
+        let meta = (
+            "pack.mcmeta",
+            br#"{"pack":{"description":"Recipes","min_format":129,"max_format":129},
+                "overlays":{"entries":[{"directory":"future","min_format":130,"max_format":130},
+                    {"directory":"current","min_format":[129,0],"max_format":[129,0]}]}}"#
+                .as_slice(),
+        );
+        let future = ("future/data/ruby/recipe/stick.json", WORLD_RECIPE.1);
+        let active = ("current/data/ruby/recipe/stick.json", WORLD_RECIPE.1);
+        let source = jar(&dir, &[("fabric.mod.json", FABRIC_DATA), meta, future]);
+        let result = check(&source, &dir.join("inactive")).unwrap();
+        assert!(!result.world_datapack);
+        assert_eq!(result.verdict, Verdict::No);
+
+        let source = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_DATA),
+                ("META-INF/neoforge.mods.toml", TOML),
+                meta,
+                future,
+                active,
+            ],
+        );
+        let out = dir.join("out");
+        let result = check(&source, &out).unwrap();
+        assert_eq!(result.verdict, Verdict::Works);
+        assert!(result.world_datapack);
+        assert_eq!(result.loader, "neoforge");
+        assert!(result.summary.contains("Installs as a world datapack"));
+        for (file, bytes) in [meta, future, active] {
+            assert_eq!(fs::read(out.join("datapack").join(file)).unwrap(), bytes);
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_code_markers_and_bad_overlays_never_use_world_datapacks() {
+        let dir = temp("fabric-refused-world-pack");
+        let malformed = br#"{"pack":{"description":"Recipes"},
+            "overlays":{"entries":[{"directory":"../bad","min_format":129,"max_format":129}]}}"#;
+        for (i, (meta, marker)) in [
+            (WORLD_META.1, ("fabric.mod.json", FABRIC_WITH_ENTRYPOINT)),
+            (WORLD_META.1, ("ruby.class", b"stub".as_slice())),
+            (
+                WORLD_META.1,
+                ("META-INF/jars/payload.jar", b"stub".as_slice()),
+            ),
+            (malformed.as_slice(), ("fabric.mod.json", FABRIC_DATA)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut files = vec![("pack.mcmeta", meta), WORLD_RECIPE, marker];
+            if marker.0 != "fabric.mod.json" {
+                files.push(("fabric.mod.json", FABRIC_DATA));
+            }
+            let source = jar(&dir, &files);
+            let out = dir.join(format!("out{i}"));
+            let result = check(&source, &out).unwrap();
+            assert!(!result.world_datapack);
+            assert_eq!(result.verdict, Verdict::No);
+            assert!(!out.join("datapack").exists());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
     const MODERN_ITEM: &[u8] =
         br#"{"model": {"type": "minecraft:model", "model": "minecraft:item/stick"}}"#;
     const BONUS_LOOT: &[u8] = br#"{"type":"minecraft:chest","pools":[]}"#;
