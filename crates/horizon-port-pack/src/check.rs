@@ -323,6 +323,9 @@ displayName = "Ruby"
 "#;
     const FABRIC_WITH_ENTRYPOINT: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0",
         "entrypoints": {"main": ["ruby.Init"]}}"#;
+    const FABRIC_DATA: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0"}"#;
+    const MODERN_ITEM: &[u8] =
+        br#"{"model": {"type": "minecraft:model", "model": "minecraft:item/stick"}}"#;
 
     fn temp(name: &str) -> std::path::PathBuf {
         let dir =
@@ -390,6 +393,142 @@ displayName = "Ruby"
             &["java/nio/file/Files"],
             false,
         )
+    }
+
+    #[test]
+    fn a_modern_fabric_item_definition_ports_without_a_local_model() {
+        let dir = temp("modern-item");
+        let asset = "assets/ruby/items/charm.json";
+        let path = jar(
+            &dir,
+            &[("fabric.mod.json", FABRIC_DATA), (asset, MODERN_ITEM)],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 item"]);
+
+        let carry = out.join("carry");
+        assert_eq!(fs::read(carry.join(asset)).unwrap(), MODERN_ITEM);
+        assert!(carry.join("data/ruby/horizon/item/charm.json").is_file());
+        let package = horizon_mod_package::Package::read(&carry).unwrap();
+        let content =
+            horizon_mod_package::content::Content::read(&carry, &package.manifest).unwrap();
+        let ids: Vec<_> = content.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, ["ruby:charm"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn modern_item_definitions_skip_blocks_and_invalid_assets_and_keep_existing_items() {
+        let dir = temp("modern-item-conflicts");
+        let declared = "data/ruby/horizon/item/charm.json";
+        let original = br#"{"template": "minecraft:paper"}"#;
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_DATA),
+                ("assets/ruby/items/charm.json", MODERN_ITEM),
+                ("assets/ruby/models/item/charm.json", b"{}"),
+                (declared, original),
+                ("assets/ruby/items/block.json", MODERN_ITEM),
+                (
+                    "assets/ruby/blockstates/block.json",
+                    br#"{"variants": {"": {"model": "ruby:block/block"}}}"#,
+                ),
+                ("assets/ruby/items/bad.json", b"{"),
+                ("assets/ruby/items/empty.json", b"{}"),
+            ],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Partly, "{check:?}");
+        assert_eq!(&check.ports[..2], ["1 block", "1 item"]);
+
+        let carry = out.join("carry");
+        assert!(carry.join("data/ruby/horizon/block/block.json").is_file());
+        for id in ["block", "bad", "empty"] {
+            assert!(
+                !carry
+                    .join(format!("data/ruby/horizon/item/{id}.json"))
+                    .exists()
+            );
+        }
+        assert_eq!(fs::read(carry.join(declared)).unwrap(), original);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_modern_item_and_its_recipe_port_when_the_same_id_block_has_no_item() {
+        let dir = temp("modern-item-block-without-item");
+        let block = "data/ruby/horizon/block/charm.json";
+        let recipe = "data/ruby/recipe/charm.json";
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_DATA),
+                ("assets/ruby/items/charm.json", MODERN_ITEM),
+                (block, br#"{"template":"minecraft:stone","item":false}"#),
+                ("assets/ruby/items/covered.json", MODERN_ITEM),
+                (
+                    "data/ruby/horizon/block/covered.json",
+                    br#"{"template":"minecraft:stone"}"#,
+                ),
+                (
+                    recipe,
+                    br#"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:red_dye"],
+                        "result":{"id":"ruby:charm"}}"#,
+                ),
+            ],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 item", "1 recipe"]);
+        let carry = out.join("carry");
+        assert!(carry.join(recipe).is_file());
+        let package = horizon_mod_package::Package::read(&carry).unwrap();
+        let content =
+            horizon_mod_package::content::Content::read(&carry, &package.manifest).unwrap();
+        assert_eq!(content.blocks.len(), 2);
+        assert!(!content.blocks[0].item);
+        assert!(content.blocks[1].item);
+        assert_eq!(content.items.len(), 1);
+        assert_eq!(content.items[0].id, "ruby:charm");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn modern_fabric_item_definitions_upgrade_renamed_vanilla_models() {
+        let dir = temp("modern-item-rename");
+        let asset = "assets/ruby/items/charm.json";
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_DATA),
+                (
+                    asset,
+                    br#"{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data",
+                        "cases":[{"when":"item/chain",
+                            "model":{"type":"minecraft:model","model":"minecraft:item/chain"}}],
+                        "fallback":{"type":"minecraft:special","base":"minecraft:item/chain",
+                            "model":{"type":"minecraft:trident"}}}}"#,
+                ),
+            ],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        let carried: serde_json::Value =
+            serde_json::from_slice(&fs::read(out.join("carry").join(asset)).unwrap()).unwrap();
+        let case = &carried["model"]["cases"][0];
+        assert_eq!(case["model"]["model"], "minecraft:item/iron_chain");
+        assert_eq!(case["when"], "item/chain");
+        assert_eq!(
+            carried["model"]["fallback"]["base"],
+            "minecraft:item/iron_chain"
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

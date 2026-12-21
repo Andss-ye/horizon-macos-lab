@@ -459,6 +459,23 @@ pub fn renamed_assets(v: &mut Value) -> bool {
     }
 }
 
+fn renamed_item_definition(v: &mut Value) -> bool {
+    match v {
+        Value::Array(a) => a
+            .iter_mut()
+            .fold(false, |changed, v| renamed_item_definition(v) | changed),
+        Value::Object(o) => o.iter_mut().fold(false, |changed, (key, v)| {
+            let renamed = match key.as_str() {
+                "when" => false,
+                "model" | "base" if v.is_string() => renamed_assets(v),
+                _ => renamed_item_definition(v),
+            };
+            changed | renamed
+        }),
+        _ => false,
+    }
+}
+
 /// The fields of 1.21.1's triggers that hold a context-aware predicate (a
 /// list of loot conditions, or an entity predicate), `victims` a list of them.
 const CONTEXT_FIELDS: [&str; 12] = [
@@ -1317,6 +1334,7 @@ pub fn carry(
         |name: &str| renamed_in_1_21(name).filter(|new| old && !present.contains(new.as_str()));
     let mut blockstates: BTreeMap<String, Value> = BTreeMap::new();
     let mut item_models = BTreeSet::new();
+    let mut item_definitions = BTreeSet::new();
     // Models another item model's `overrides` switch to (trim looks, a bow's pull): variants, not items.
     let mut model_overrides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut convention = BTreeSet::new();
@@ -1407,10 +1425,16 @@ pub fn carry(
                 crate::worldgen::convention_tags(&v, &mut item_tag_conventions);
             }
             if name.starts_with("assets/")
-                && (rel.starts_with("models/") || rel.starts_with("blockstates/"))
+                && (rel.starts_with("models/")
+                    || rel.starts_with("blockstates/")
+                    || rel.starts_with("items/"))
                 && name.ends_with(".json")
                 && let Ok(mut model) = serde_json::from_slice::<Value>(&bytes)
-                && renamed_assets(&mut model)
+                && if rel.starts_with("items/") {
+                    renamed_item_definition(&mut model)
+                } else {
+                    renamed_assets(&mut model)
+                }
             {
                 bytes = serde_json::to_vec_pretty(&model).unwrap_or(bytes);
             }
@@ -1633,6 +1657,16 @@ pub fn carry(
             {
                 if let Ok(v) = serde_json::from_slice(&bytes) {
                     blockstates.insert(b.to_owned(), v);
+                }
+            } else if let Some(m) = rel
+                .strip_prefix("items/")
+                .and_then(|m| m.strip_suffix(".json"))
+                .filter(|_| own && name.starts_with("assets/"))
+            {
+                if let Ok(v) = serde_json::from_slice::<Value>(&bytes)
+                    && v["model"]["type"].is_string()
+                {
+                    item_definitions.insert(m.to_owned());
                 }
             } else if let Some(m) = rel
                 .strip_prefix("models/item/")
@@ -1901,13 +1935,23 @@ pub fn carry(
         // Without the oracle's classes an armour piece is known by its vanilla armour tag:
         // worn in its slot, one to a stack.
         let armor = tagged_armor(&inside);
-        for m in item_models.iter().filter(|m| !blockstates.contains_key(*m)) {
+        for m in item_models.union(&item_definitions) {
+            if blockstates.contains_key(m)
+                || fs::read(decl.join(format!("block/{m}.json")))
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                    .is_some_and(|block| block["item"] != json!(false))
+            {
+                continue;
+            }
             let mut v = json!({"template": "minecraft:stick"});
             if let Some(slot) = armor.get(&format!("{id}:{m}")) {
                 v["max_stack_size"] = json!(1);
                 v["components"] = json!({"minecraft:equippable": {"slot": slot}});
             }
-            write_decl("item", m, &v)?;
+            if !decl.join(format!("item/{m}.json")).exists() {
+                write_decl("item", m, &v)?;
+            }
             report.items += 1;
         }
     }

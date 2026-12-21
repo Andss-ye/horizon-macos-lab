@@ -21,6 +21,8 @@ pub struct JarInfo {
 pub struct Census {
     pub blockstates: usize,
     pub item_models: usize,
+    #[serde(default)]
+    pub item_definitions: usize,
     pub recipes: usize,
     pub loot_tables: usize,
     pub tags: usize,
@@ -459,6 +461,7 @@ pub fn census(names: &[String]) -> Census {
         match (*root, *kind) {
             ("assets", "blockstates") if json => c.blockstates += 1,
             ("assets", "models") if json && parts.get(3) == Some(&"item") => c.item_models += 1,
+            ("assets", "items") if json && parts.len() > 3 => c.item_definitions += 1,
             ("assets", "lang") => c.languages += 1,
             ("assets", "textures") if n.ends_with(".png") => c.textures += 1,
             ("assets", "sounds.json") => c.sounds += 1,
@@ -1043,6 +1046,7 @@ another line"}]"#,
         let names = [
             "assets/ruby/blockstates/ruby_block.json",
             "assets/ruby/models/item/ruby.json",
+            "assets/ruby/items/charm.json",
             "assets/ruby/models/block/ruby_block.json",
             "assets/ruby/textures/item/ruby.png",
             "assets/ruby/lang/en_us.json",
@@ -1055,6 +1059,7 @@ another line"}]"#,
         ]
         .map(String::from);
         let c = census(&names);
+        assert_eq!(c.item_definitions, 1);
         assert_eq!(
             (c.blockstates, c.item_models, c.textures, c.languages),
             (1, 1, 1, 1)

@@ -99,8 +99,9 @@ pub fn build(pack: &Pack, cache: &Cache, work: &Path) -> Vec<Record> {
             categories: &categories,
             project_loaders: &project_loaders,
             classes: census.map(|c| c.classes),
-            has_content: census
-                .is_some_and(|c| c.blockstates + c.item_models + c.recipes + c.data_files > 0),
+            has_content: census.is_some_and(|c| {
+                c.blockstates + c.item_models + c.item_definitions + c.recipes + c.data_files > 0
+            }),
         };
         let name = info
             .as_ref()
