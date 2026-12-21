@@ -101,6 +101,8 @@ pub struct Report {
     pub loot_tables_upgraded: usize,
     #[serde(skip_serializing_if = "is_zero")]
     pub advancements: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub paintings: usize,
     /// Advancements whose criteria were rewritten ([`upgrade_advancement`]).
     pub advancements_upgraded: usize,
     /// Damage types' death message types and effects that are not vanilla's
@@ -1314,6 +1316,39 @@ fn variant_models(overrides: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<St
     variants
 }
 
+fn portable_painting(value: &Value) -> bool {
+    fn resource_part(part: &str) -> bool {
+        !matches!(part, "" | "." | "..")
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+    }
+
+    fn text_component(value: &Value) -> bool {
+        match value {
+            Value::String(_) => true,
+            Value::Array(items) => !items.is_empty() && items.iter().all(text_component),
+            Value::Object(map) => !map.is_empty(),
+            _ => false,
+        }
+    }
+
+    let Some(obj) = value.as_object() else {
+        return false;
+    };
+    let asset = obj.get("asset_id").and_then(Value::as_str);
+    asset.is_some_and(|id| {
+        let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
+        resource_part(ns) && path.split('/').all(resource_part)
+    }) && ["width", "height"].into_iter().all(|key| {
+        obj.get(key)
+            .and_then(Value::as_f64)
+            .is_some_and(|n| (1.0..=16.0).contains(&n) && n.fract() == 0.0)
+    }) && ["title", "author"]
+        .into_iter()
+        .all(|key| obj.get(key).is_none_or(text_component))
+}
+
 /// The folder mod's id for a jar's mod id: its folder, log and settings key, `[a-z0-9_]{1,64}`.
 /// Fabric ids may hold `-`, which is `_` here; the jar's assets and data keep their namespace,
 /// a legal one (`[a-z0-9_.-]`), listed in the manifest's `namespaces`. None for another id.
@@ -1380,6 +1415,7 @@ pub fn carry(
     let mut convention = BTreeSet::new();
     let mut block_loot = BTreeSet::new();
     let mut advancements = BTreeSet::new();
+    let mut paintings = BTreeSet::new();
     let mut biome_conventions = BTreeSet::new();
     // The convention item tags the mod's own item tags include (`#c:dusts/redstone` in its
     // `c:dusts`): they need the loader's as much as a recipe naming them does.
@@ -1688,6 +1724,18 @@ pub fn carry(
                 } else {
                     advancements.remove(&name);
                 }
+            } else if name.starts_with("data/")
+                && rel
+                    .strip_prefix("painting_variant/")
+                    .and_then(|path| path.strip_suffix(".json"))
+                    .is_some_and(|path| !path.is_empty() && !path.ends_with('/'))
+                && let Ok(painting) = serde_json::from_slice(&bytes)
+            {
+                if portable_painting(&painting) {
+                    paintings.insert(name.clone());
+                } else {
+                    paintings.remove(&name);
+                }
             } else if rel.starts_with("loot_table/") && name.starts_with("data/") {
                 if let Some(b) = rel
                     .strip_prefix("loot_table/blocks/")
@@ -1791,6 +1839,7 @@ pub fn carry(
         )?;
     }
     report.advancements = advancements.len();
+    report.paintings = paintings.len();
     definition_variants.extend(variant_models(&model_overrides));
     let registered = |m: &str| facts.is_some_and(|f| f.items.contains_key(&format!("{id}:{m}")));
     item_models.retain(|m| !definition_variants.contains(m) || registered(m));

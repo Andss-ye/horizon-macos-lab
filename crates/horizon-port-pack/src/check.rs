@@ -169,6 +169,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         + machines
         + loot
         + report.advancements
+        + report.paintings
         + report.worldgen
         + report.functions
         + c.structures;
@@ -179,6 +180,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         (machines, "machine recipe", "machine recipes"),
         (loot, "loot table", "loot tables"),
         (report.advancements, "advancement", "advancements"),
+        (report.paintings, "painting", "paintings"),
         (report.worldgen, "worldgen file", "worldgen files"),
         (report.functions, "function", "functions"),
         (c.textures, "texture", "textures"),
@@ -276,7 +278,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         let what = if fabric_entrypoints || behaviour || check.code.classes > 0 {
             "everything it does is Java code, which Horizon doesn't run"
         } else {
-            "it has no blocks, items, recipes, advancements, functions or worldgen"
+            "it has no blocks, items, recipes, advancements, paintings, functions or worldgen"
         };
         (Verdict::No, format!("Nothing to port: {what}."))
     } else if check.skipped.is_empty() {
@@ -333,6 +335,10 @@ displayName = "Ruby"
     const MILESTONE: (&str, &[u8]) = (
         "data/ruby/advancement/milestone.json",
         br#"{"criteria":{"milestone":{"trigger":"minecraft:inventory_changed"}}}"#,
+    );
+    const MURAL: (&str, &[u8]) = (
+        "data/ruby/painting_variant/mural.json",
+        br#"{"asset_id":"ruby:mural","width":2.0,"height":1}"#,
     );
     const GREET: (&str, &[u8]) = ("data/ruby/function/greet.mcfunction", b"say Hello\n");
     const LOAD_TAG: (&str, &[u8]) = (
@@ -626,6 +632,54 @@ displayName = "Ruby"
             assert!(!out.join("carry").join(loot).exists());
             assert!(out.join("outside").join(loot).is_file());
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_painting_variants_port_without_java() {
+        let dir = temp("fabric-painting");
+        let path = jar(&dir, &[("fabric.mod.json", FABRIC_DATA), MURAL]);
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 painting"]);
+        assert_eq!(fs::read(out.join("carry").join(MURAL.0)).unwrap(), MURAL.1);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn invalid_and_outside_painting_variants_do_not_count_as_portable() {
+        let dir = temp("fabric-unportable-paintings");
+        let out = dir.join("out");
+        for entry in [
+            (MURAL.0, b"{".as_slice()),
+            (MURAL.0, br#"{"width":2,"height":1}"#.as_slice()),
+            (
+                MURAL.0,
+                br#"{"asset_id":"ruby:mural","width":1.5,"height":1}"#.as_slice(),
+            ),
+            (
+                MURAL.0,
+                br#"{"asset_id":"ruby:mural","width":2,"height":17}"#.as_slice(),
+            ),
+            ("data/minecraft/painting_variant/mural.json", MURAL.1),
+        ] {
+            let path = jar(&dir, &[("fabric.mod.json", FABRIC_DATA), entry]);
+            let check = check(&path, &out).unwrap();
+            assert_eq!(check.verdict, Verdict::No, "{check:?}");
+            assert!(check.ports.is_empty());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_painting_variants_port_but_their_java_entrypoint_does_not_run() {
+        let dir = temp("fabric-painting-with-java");
+        let path = jar(&dir, &[("fabric.mod.json", FABRIC_WITH_ENTRYPOINT), MURAL]);
+        let check = check(&path, &dir.join("out")).unwrap();
+        assert_eq!(check.verdict, Verdict::Partly, "{check:?}");
+        assert_eq!(check.ports, ["1 painting"]);
+        assert!(check.summary.contains("Java entrypoints"));
         fs::remove_dir_all(&dir).unwrap();
     }
 
