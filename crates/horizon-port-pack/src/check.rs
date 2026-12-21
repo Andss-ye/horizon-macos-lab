@@ -169,6 +169,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         + recipes
         + machines
         + loot
+        + report.advancements
         + report.worldgen
         + c.structures;
     for (n, one, many) in [
@@ -177,6 +178,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         (recipes, "recipe", "recipes"),
         (machines, "machine recipe", "machine recipes"),
         (loot, "loot table", "loot tables"),
+        (report.advancements, "advancement", "advancements"),
         (report.worldgen, "worldgen file", "worldgen files"),
         (c.textures, "texture", "textures"),
     ] {
@@ -326,6 +328,10 @@ displayName = "Ruby"
     const FABRIC_DATA: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0"}"#;
     const MODERN_ITEM: &[u8] =
         br#"{"model": {"type": "minecraft:model", "model": "minecraft:item/stick"}}"#;
+    const MILESTONE: (&str, &[u8]) = (
+        "data/ruby/advancement/milestone.json",
+        br#"{"criteria":{"milestone":{"trigger":"minecraft:inventory_changed"}}}"#,
+    );
 
     fn temp(name: &str) -> std::path::PathBuf {
         let dir =
@@ -528,6 +534,66 @@ displayName = "Ruby"
             carried["model"]["fallback"]["base"],
             "minecraft:item/iron_chain"
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_vanilla_advancements_port_without_java() {
+        let dir = temp("fabric-advancement");
+        let path = jar(&dir, &[("fabric.mod.json", FABRIC_DATA), MILESTONE]);
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 advancement"]);
+        assert_eq!(
+            fs::read(out.join("carry").join(MILESTONE.0)).unwrap(),
+            MILESTONE.1
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_vanilla_advancements_port_but_their_java_entrypoint_does_not_run() {
+        let dir = temp("fabric-advancement-with-java");
+        let path = jar(
+            &dir,
+            &[("fabric.mod.json", FABRIC_WITH_ENTRYPOINT), MILESTONE],
+        );
+        let check = check(&path, &dir.join("out")).unwrap();
+        assert_eq!(check.verdict, Verdict::Partly, "{check:?}");
+        assert_eq!(check.ports, ["1 advancement"]);
+        assert!(check.summary.contains("Java entrypoints"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejected_and_custom_trigger_advancements_do_not_count_as_portable() {
+        let dir = temp("fabric-unportable-advancement");
+        let out = dir.join("out");
+        for (bytes, kept) in [
+            (
+                br#"{"criteria":{"milestone":{"trigger":"ruby:milestone"}}}"#.as_slice(),
+                true,
+            ),
+            (
+                br#"{"criteria":{"milestone":{"trigger":"inventory_changed","conditions":{
+                "items":[{"predicates":{"ruby:custom":{}}}]}}}}"#
+                    .as_slice(),
+                false,
+            ),
+            (b"{".as_slice(), false),
+            (br#"{"criteria":{}}"#.as_slice(), true),
+        ] {
+            let path = jar(
+                &dir,
+                &[("fabric.mod.json", FABRIC_DATA), (MILESTONE.0, bytes)],
+            );
+            let check = check(&path, &out).unwrap();
+            assert_eq!(check.verdict, Verdict::No, "{check:?}");
+            assert!(check.ports.is_empty());
+            assert_eq!(out.join("carry").join(MILESTONE.0).is_file(), kept);
+            assert_eq!(out.join("outside").join(MILESTONE.0).is_file(), !kept);
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

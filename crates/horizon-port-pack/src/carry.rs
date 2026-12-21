@@ -97,6 +97,8 @@ pub struct Report {
     pub unreadable: BTreeMap<String, String>,
     pub recipes_upgraded: usize,
     pub loot_tables_upgraded: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub advancements: usize,
     /// Advancements whose criteria were rewritten ([`upgrade_advancement`]).
     pub advancements_upgraded: usize,
     /// Damage types' death message types and effects that are not vanilla's
@@ -527,6 +529,19 @@ pub fn upgrade_advancement(v: &mut Value) -> bool {
         }
     }
     *v != before
+}
+
+fn vanilla_advancement(v: &Value) -> bool {
+    v["criteria"].as_object().is_some_and(|criteria| {
+        !criteria.is_empty()
+            && criteria.values().all(|c| {
+                c["trigger"].as_str().is_some_and(|trigger| {
+                    let (namespace, path) =
+                        trigger.split_once(':').unwrap_or(("minecraft", trigger));
+                    namespace == "minecraft" && !path.is_empty()
+                })
+            })
+    })
 }
 
 /// A list of 1.21.1 loot conditions (each keyed by `condition`), as a
@@ -1339,6 +1354,7 @@ pub fn carry(
     let mut model_overrides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut convention = BTreeSet::new();
     let mut block_loot = BTreeSet::new();
+    let mut advancements = BTreeSet::new();
     let mut biome_conventions = BTreeSet::new();
     // The convention item tags the mod's own item tags include (`#c:dusts/redstone` in its
     // `c:dusts`): they need the loader's as much as a recipe naming them does.
@@ -1610,15 +1626,20 @@ pub fn carry(
                         bytes = serde_json::to_vec_pretty(&damage).unwrap_or(bytes);
                     }
                 }
-            } else if rel.starts_with("advancement/")
-                && name.starts_with("data/")
-                && name.ends_with(".json")
+            } else if name.starts_with("data/")
+                && let Some(path) = rel
+                    .strip_prefix("advancement/")
+                    .and_then(|path| path.strip_suffix(".json"))
+                && let Ok(mut advancement) = serde_json::from_slice::<Value>(&bytes)
             {
-                if let Ok(mut advancement) = serde_json::from_slice::<Value>(&bytes)
-                    && upgrade_advancement(&mut advancement)
-                {
+                if upgrade_advancement(&mut advancement) {
                     report.advancements_upgraded += 1;
                     bytes = serde_json::to_vec_pretty(&advancement).unwrap_or(bytes);
+                }
+                if !path.is_empty() && !path.ends_with('/') && vanilla_advancement(&advancement) {
+                    advancements.insert(name);
+                } else {
+                    advancements.remove(&name);
                 }
             } else if rel.starts_with("loot_table/") && name.starts_with("data/") {
                 if let Some(b) = rel
@@ -1722,6 +1743,7 @@ pub fn carry(
             &serde_json::to_vec_pretty(&v).unwrap_or_default(),
         )?;
     }
+    report.advancements = advancements.len();
     let variants = variant_models(&model_overrides);
     let registered = |m: &str| facts.is_some_and(|f| f.items.contains_key(&format!("{id}:{m}")));
     item_models.retain(|m| !variants.contains(m) || registered(m));
