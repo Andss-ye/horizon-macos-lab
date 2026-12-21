@@ -56,10 +56,17 @@ pub struct JarIdentity {
     pub version: String,
 }
 
+#[derive(Default)]
+struct ReadJar {
+    info: JarInfo,
+    loader: Option<JarLoader>,
+    fabric_entrypoints: bool,
+}
+
 /// Read a NeoForge or Fabric jar's own identity, refusing missing or invalid metadata.
 /// Each metadata entry is limited to 1 MiB after decompression.
 pub fn read_identity(path: &Path) -> Result<JarIdentity, String> {
-    let (info, loader) = read_inner(path, true)?;
+    let ReadJar { info, loader, .. } = read_inner(path, true)?;
     let loader = loader.expect("strict metadata always has a loader");
     let bytes = info.mod_id.as_bytes();
     let valid_id = (2..=64).contains(&bytes.len())
@@ -88,10 +95,14 @@ pub fn read_identity(path: &Path) -> Result<JarIdentity, String> {
 }
 
 pub fn read(path: &Path) -> Result<JarInfo, String> {
-    read_inner(path, false).map(|(info, _)| info)
+    read_inner(path, false).map(|jar| jar.info)
 }
 
-fn read_inner(path: &Path, strict: bool) -> Result<(JarInfo, Option<JarLoader>), String> {
+pub(crate) fn read_for_check(path: &Path) -> Result<(JarInfo, bool), String> {
+    read_inner(path, false).map(|jar| (jar.info, jar.fabric_entrypoints))
+}
+
+fn read_inner(path: &Path, strict: bool) -> Result<ReadJar, String> {
     let file = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut zip = zip_intake::open(file).map_err(|e| format!("{}: {e}", path.display()))?;
     let text = |zip: &mut Archive<fs::File>, name: &str| -> Result<Option<String>, String> {
@@ -117,11 +128,15 @@ fn read_inner(path: &Path, strict: bool) -> Result<(JarInfo, Option<JarLoader>),
         }
     };
     let neo = text(&mut zip, "META-INF/neoforge.mods.toml")?;
-    let (mut info, loader) = if strict {
+    let mut jar = if strict {
         if let Some(t) = neo {
-            (mods_toml(&t)?, Some(JarLoader::NeoForge))
+            ReadJar {
+                info: mods_toml(&t)?,
+                loader: Some(JarLoader::NeoForge),
+                ..ReadJar::default()
+            }
         } else if let Some(t) = text(&mut zip, "fabric.mod.json")? {
-            (fabric(&t)?, Some(JarLoader::Fabric))
+            fabric_metadata(&t)?
         } else {
             return Err(format!(
                 "{}: no NeoForge or Fabric metadata",
@@ -133,19 +148,25 @@ fn read_inner(path: &Path, strict: bool) -> Result<(JarInfo, Option<JarLoader>),
             .into_iter()
             .chain(text(&mut zip, "META-INF/mods.toml")?)
             .collect();
-        let info = if !tomls.is_empty() {
-            metadata(&tomls)?
+        if !tomls.is_empty() {
+            ReadJar {
+                info: metadata(&tomls)?,
+                ..ReadJar::default()
+            }
         } else if let Some(t) = text(&mut zip, "fabric.mod.json")? {
-            fabric(&t)?
+            fabric_metadata(&t)?
         } else if let Some(t) = text(&mut zip, "mcmod.info")? {
-            mcmod_info(&t)?
+            ReadJar {
+                info: mcmod_info(&t)?,
+                ..ReadJar::default()
+            }
         } else {
-            JarInfo::default()
-        };
-        (info, None)
+            ReadJar::default()
+        }
     };
+    let info = &mut jar.info;
     // `version = "${file.jarVersion}"` is filled in from the manifest at load.
-    if (loader == Some(JarLoader::NeoForge) && info.version == "${file.jarVersion}")
+    if (jar.loader == Some(JarLoader::NeoForge) && info.version == "${file.jarVersion}")
         || (!strict && info.version.starts_with("${"))
     {
         info.version = text(&mut zip, "META-INF/MANIFEST.MF")?
@@ -153,7 +174,7 @@ fn read_inner(path: &Path, strict: bool) -> Result<(JarInfo, Option<JarLoader>),
             .unwrap_or_default();
     }
     if strict {
-        return Ok((info, loader));
+        return Ok(jar);
     }
     let names: Vec<String> = zip
         .file_names()
@@ -167,7 +188,7 @@ fn read_inner(path: &Path, strict: bool) -> Result<(JarInfo, Option<JarLoader>),
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
     }
-    Ok((info, loader))
+    Ok(jar)
 }
 
 /// A main-section attribute of `META-INF/MANIFEST.MF`.
@@ -303,6 +324,10 @@ pub fn mods_toml(text: &str) -> Result<JarInfo, String> {
 }
 
 pub fn fabric(text: &str) -> Result<JarInfo, String> {
+    fabric_metadata(text).map(|jar| jar.info)
+}
+
+fn fabric_metadata(text: &str) -> Result<ReadJar, String> {
     let v: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("fabric.mod.json: {e}"))?;
     let s = |k: &str| v[k].as_str().unwrap_or("").to_owned();
@@ -321,13 +346,24 @@ pub fn fabric(text: &str) -> Result<JarInfo, String> {
         .map(|(id, _)| id.clone())
         .filter(|id| !NOT_MODS.contains(&id.as_str()) && !id.starts_with("fabric"))
         .collect();
-    Ok(JarInfo {
-        mod_id: s("id"),
-        name: s("name"),
-        version: s("version"),
-        license,
-        depends,
-        census: Census::default(),
+    let fabric_entrypoints = v["entrypoints"].as_object().is_some_and(|entrypoints| {
+        entrypoints.values().any(|entries| {
+            entries
+                .as_array()
+                .is_some_and(|entries| !entries.is_empty())
+        })
+    });
+    Ok(ReadJar {
+        info: JarInfo {
+            mod_id: s("id"),
+            name: s("name"),
+            version: s("version"),
+            license,
+            depends,
+            census: Census::default(),
+        },
+        loader: Some(JarLoader::Fabric),
+        fabric_entrypoints,
     })
 }
 
