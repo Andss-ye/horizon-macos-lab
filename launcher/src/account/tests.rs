@@ -2240,6 +2240,77 @@ fn a_refresh_saves_a_renewed_profile_and_leaves_an_unchanged_one() {
 }
 
 #[test]
+fn cached_handoff_uses_the_selected_account_and_writes_a_fresh_file_each_time() {
+    let store = MemoryStore::default();
+    let trusted = |token| Secrets {
+        owns_checked_at: now() - 60,
+        ..secrets(token, true)
+    };
+    let mut accounts = signed_in(&store, &trusted("first-token"));
+    let mut active = notch();
+    active.uuid = "12345678123456781234567812345678".into();
+    active.name = "Active".into();
+    accounts
+        .add(&store, active, &trusted("active-token"))
+        .unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let accounts_file = home.path().join("accounts.json");
+    accounts.save_to(&accounts_file).unwrap();
+    let accounts = Accounts::load_from(&accounts_file);
+    let dir = home.path().join("sessions");
+    let first = session::cached_for_game_with(&accounts, None, || &store, &dir).unwrap();
+    let second = session::cached_for_game_with(&accounts, Some("notch"), || &store, &dir).unwrap();
+    assert_ne!(first, second);
+    for (path, name, token) in [
+        (first, "Active", "active-token"),
+        (second, "Notch", "first-token"),
+    ] {
+        let handed: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(handed["name"], name);
+        assert_eq!(handed["access_token"], token);
+        assert!(handed.get("refresh_token").is_none());
+        assert!(
+            path.metadata()
+                .unwrap()
+                .modified()
+                .unwrap()
+                .elapsed()
+                .unwrap()
+                < SESSION_FILE_LIFE
+        );
+    }
+}
+
+#[test]
+fn cached_handoff_will_not_refresh_or_choose_a_different_account() {
+    let store = MemoryStore::default();
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("sessions");
+    for saved in [
+        Secrets {
+            owns_checked_at: now() - OWNERSHIP_TRUSTED,
+            ..secrets("stale", true)
+        },
+        Secrets {
+            owns_checked_at: now(),
+            minecraft_expires_at: now() + RENEW_BEFORE,
+            ..secrets("due", true)
+        },
+    ] {
+        let accounts = signed_in(&store, &saved);
+        let status = session::cached_for_game_with(&accounts, None, || &store, &dir).unwrap_err();
+        assert_eq!(status.state, session::State::NeedsRefresh);
+    }
+    let mut accounts = signed_in(&store, &secrets("unused", true));
+    accounts.selected = None;
+    let status =
+        session::cached_for_game_with(&accounts, None, || panic!("no account to read"), &dir)
+            .unwrap_err();
+    assert_eq!(status.state, session::State::SignInRequired);
+    assert!(!dir.exists());
+}
+
+#[test]
 fn a_running_game_gets_a_renewed_session_only_when_ready() {
     let store = MemoryStore::default();
     signed_in(&store, &secrets("old-minecraft", true));

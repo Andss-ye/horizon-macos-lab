@@ -132,9 +132,16 @@ enum AccountCmd {
     },
     /// Renew an account's session now, even when its access token is still fresh
     Refresh { who: String },
-    /// Renew an account's session for a game already running: prints the read-once session file
+    /// Hand a Minecraft session to the game: prints the read-once session file
     /// it hands over (`--json`: {"session_file"} or {"authentication"} when it can't)
-    Session { who: String },
+    Session {
+        /// Account name or UUID; with --cached, defaults to the selected account
+        #[arg(required_unless_present = "cached")]
+        who: Option<String>,
+        /// Reuse a trusted local session without refreshing over the network
+        #[arg(long)]
+        cached: bool,
+    },
     /// Sign out: the account's tokens leave the keychain (and the secrets file, where it kept them)
     SignOut {
         /// Its name or UUID
@@ -2190,9 +2197,17 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                 println!("{}: {}", status.label(), status.message);
             }
         }
-        AccountCmd::Session { who } => {
+        AccountCmd::Session { who, cached } => {
             let dir = backend::game_home().join("sessions");
-            match (account::session::renew_for_game(&dir, &who), as_json) {
+            let session = if cached {
+                account::session::cached_for_game(&dir, who.as_deref())
+            } else {
+                account::session::renew_for_game(
+                    &dir,
+                    &who.ok_or("An account name or UUID is required.")?,
+                )
+            };
+            match (session, as_json) {
                 (Ok(file), true) => json(serde_json::json!({ "session_file": file })),
                 (Ok(file), false) => println!("{}", file.display()),
                 (Err(status), true) => json(serde_json::json!({ "authentication": status })),
@@ -4199,6 +4214,27 @@ mod tests {
             .command
             .unwrap();
         assert!(execute(command, false).unwrap_err().contains(id));
+    }
+
+    #[test]
+    fn account_session_requires_a_name_unless_cached() {
+        let base = ["horizon-launcher", "account", "session"];
+        assert!(Cli::try_parse_from(base).is_err());
+        for (args, name, expected_cached) in [
+            (vec!["Alex"], Some("Alex"), false),
+            (vec!["--cached"], None, true),
+            (vec!["--cached", "Alex"], Some("Alex"), true),
+        ] {
+            let cli = Cli::try_parse_from(base.into_iter().chain(args)).unwrap();
+            let Some(Cmd::Account {
+                action: Some(AccountCmd::Session { who, cached }),
+            }) = cli.command
+            else {
+                panic!("expected account session");
+            };
+            assert_eq!(who.as_deref(), name);
+            assert_eq!(cached, expected_cached);
+        }
     }
 
     #[test]

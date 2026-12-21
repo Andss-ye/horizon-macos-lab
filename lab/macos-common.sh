@@ -35,6 +35,27 @@ lab_check_resources() {
     "$LAB_PREPARE" --check --root "$LAB_ROOT" --output "$LAB_RESOURCES"
 }
 
+lab_cached_session() {
+    local launcher="${HORIZON_LAUNCHER_BIN:-}" candidate profile session_file
+    if [[ -z "$launcher" ]]; then
+        for profile in release fast debug; do
+            for candidate in "$LAB_ROOT/target/$profile/horizon-launcher" \
+                             "$LAB_ROOT/launcher/target/$profile/horizon-launcher"; do
+                if [[ -f "$candidate" && -x "$candidate" ]]; then
+                    launcher="$candidate"
+                    break 2
+                fi
+            done
+        done
+        launcher="${launcher:-horizon-launcher}"
+    fi
+    command -v "$launcher" >/dev/null || return 1
+    session_file="$(HORIZON_LAUNCHER_NO_SELF_UPDATE=1 "$launcher" account session --cached </dev/null 2>/dev/null)" ||
+        return 1
+    [[ -f "$session_file" && -r "$session_file" && -s "$session_file" ]] || return 1
+    printf '%s\n' "$session_file"
+}
+
 lab_prepare_resources() {
     lab_check_resources && return 0
 
