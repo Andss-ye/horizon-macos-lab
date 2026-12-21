@@ -52,6 +52,7 @@ import tempfile
 import tomllib
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import cargo_jobs
@@ -197,7 +198,8 @@ def read_log(text: str) -> dict[str, tuple[str, float | None]]:
     return records
 
 
-def run_one(binary: dict, extra_env: dict, test_args: list[str], timed: bool = False, *, listing_env: dict | None = None) -> dict:
+def run_one(binary: dict, extra_env: dict, test_args: list[str], timed: bool = False, *,
+            listing_env: dict | None = None, live_warnings: bool = False) -> dict:
     """Run one test binary with its output in a temporary file, never raising: a binary that cannot start fails.
 
     `timed`: also list its tests and write libtest's per-test log, for the timing guard (`listed`, `log`)."""
@@ -214,13 +216,20 @@ def run_one(binary: dict, extra_env: dict, test_args: list[str], timed: bool = F
     started = time.monotonic()
     try:
         process = subprocess.Popen([binary["executable"], *test_args], cwd=binary["cwd"],
-                                   env=env, stdout=result["output"], stderr=subprocess.STDOUT)
+                                   env=env, stdout=subprocess.PIPE if live_warnings else result["output"],
+                                   stderr=subprocess.STDOUT, text=True, errors="replace")
     except OSError as error:
         result.update(status=f"could not start ({error.strerror or error})", seconds=0.0)
         if log:
             os.unlink(log)
         return result
     result["pid"] = process.pid
+    if process.stdout is not None:
+        with process.stdout as stream:
+            for line in stream:
+                result["output"].write(line)
+                if "has been running for over 60 seconds" in line:
+                    print(f"{binary['label']} (PID {process.pid}): {line.rstrip()}", flush=True)
     _, wait_status, usage = os.wait4(process.pid, 0)
     process.returncode = code = os.waitstatus_to_exitcode(wait_status)
     status = "ok" if code == 0 else f"killed by signal {-code}" if code < 0 else f"exit {code}"
@@ -353,6 +362,7 @@ def main(argv: list[str]) -> int:
                         "over FAIL (adds libtest's --report-time)")
     parser.add_argument("--from-messages", type=Path, metavar="FILE", help="read the listing from FILE's prebuilt "
                         "cargo --message-format=json-render-diagnostics output instead of running the listing pass")
+    parser.add_argument("--live-warnings", action="store_true", help="print libtest's long-running-test warnings immediately")
     parser.add_argument("--no-data-skips", action="store_true", help="fail the run when a test prints the missing-"
                         "vanilla-data skip line: it returns early and counts as passed")
     parser.add_argument("cargo", nargs=argparse.REMAINDER,
@@ -415,13 +425,15 @@ def main(argv: list[str]) -> int:
         extra_env["RUSTC_BOOTSTRAP"] = "1"
     print(f"running {len(binaries)} test binaries, {jobs} at a time", flush=True)
     failures, peaks, times, missing, data_skips, started = [], [], [], [], [], time.monotonic()
+    run_binary = partial(run_one, live_warnings=args.live_warnings)
+
     def results():
         with ThreadPoolExecutor(jobs) as pool:
             if not args.network_guard:
-                yield from pool.map(lambda b: run_one(b, extra_env, test_args, timed=bool(limits)), binaries)
+                yield from pool.map(lambda b: run_binary(b, extra_env, test_args, timed=bool(limits)), binaries)
                 return
             yield from pool.map(lambda b: network_guard.run_binary(
-                b, extra_env, test_args, bool(limits), args.network_guard.resolve(), run_one, listed_tests), binaries)
+                b, extra_env, test_args, bool(limits), args.network_guard.resolve(), run_binary, listed_tests), binaries)
     for result in results():
         failed_tests = report(result)
         data_skips.extend((result["binary"]["label"], test) for test in result["data_skips"])

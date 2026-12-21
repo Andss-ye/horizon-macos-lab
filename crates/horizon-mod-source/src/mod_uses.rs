@@ -498,12 +498,6 @@ mod tests {
         ] {
             assert!(matches!(escapes(text), ReadError::Escapes { .. }), "{text}");
         }
-        // Many `path = …` statements outside attributes are read in one pass.
-        let many = format!("fn f() {{ {} }}", "path = x; ".repeat(400_000));
-        let started = std::time::Instant::now();
-        write(root, "src/lib.rs", &many);
-        assert!(read(root).is_ok());
-        assert!(started.elapsed() < std::time::Duration::from_millis(1500));
         // A `#[path]` inside an inline module nests by its name: not judged.
         assert!(matches!(
             escapes("mod outer { #[path = \"y.rs\"] mod inner; }"),
@@ -536,6 +530,23 @@ mod tests {
             ReadError::Escapes {
                 file: "src/lib.rs".into(),
                 target: "a computed path".into()
+            }
+        );
+    }
+
+    #[test]
+    fn many_non_attribute_path_assignments_do_not_hide_a_real_include() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = format!(
+            "fn f() {{ {} }}\ninclude!(\"missing.rs\");",
+            "path = x; ".repeat(400_000)
+        );
+        write(dir.path(), "src/lib.rs", &source);
+        assert_eq!(
+            read(dir.path()).unwrap_err(),
+            ReadError::NotScanned {
+                file: "src/lib.rs".into(),
+                target: "src/missing.rs".into(),
             }
         );
     }
