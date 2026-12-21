@@ -47,15 +47,17 @@ pub(crate) fn check_fabric(
     else {
         return Ok(None);
     };
-    if [
-        "entrypoints",
-        "mixins",
-        "jars",
-        "accessWidener",
-        "languageAdapters",
-    ]
-    .iter()
-    .any(|key| fabric.get(key).is_some())
+    if fabric.get("accessWidener").is_some()
+        || ["entrypoints", "languageAdapters"].iter().any(|key| {
+            fabric
+                .get(key)
+                .is_some_and(|v| !v.as_object().is_some_and(serde_json::Map::is_empty))
+        })
+        || ["mixins", "jars"].iter().any(|key| {
+            fabric
+                .get(key)
+                .is_some_and(|v| !v.as_array().is_some_and(Vec::is_empty))
+        })
     {
         return Ok(None);
     }
@@ -67,8 +69,7 @@ pub(crate) fn check_fabric(
     }) else {
         return Ok(None);
     };
-    if !meta["pack"]["description"].is_string() && !meta["pack"]["description"]["text"].is_string()
-    {
+    if !pack_description(&meta["pack"]["description"]) {
         return Ok(None);
     }
     let Ok(overlays) = overlays_for(&meta, DATA_PACK_FORMAT) else {
@@ -142,6 +143,21 @@ pub(crate) fn check_fabric(
     Ok(Some(has_assets))
 }
 
+fn pack_description(value: &Value) -> bool {
+    match value {
+        Value::String(_) => true,
+        Value::Array(parts) => !parts.is_empty() && parts.iter().all(pack_description),
+        Value::Object(fields) => {
+            ["text", "translate", "selector", "keybind", "nbt"]
+                .iter()
+                .any(|k| fields.get(*k).is_some_and(Value::is_string))
+                || fields.get("score").is_some_and(Value::is_object)
+                || fields.get("object").is_some_and(Value::is_string)
+        }
+        _ => false,
+    }
+}
+
 /// What became of one data-only jar.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Installed {
@@ -207,11 +223,14 @@ fn drop_carry(work: &Path, key: &str) -> Result<(), String> {
 
 /// Drops the packs of jars that are no longer data-only in this pack (gone from it, or read again
 /// with classes), so new worlds stop getting them.
-fn prune(work: &Path, keys: &[&str]) -> Result<(), String> {
-    for e in fs::read_dir(folder(work)).into_iter().flatten().flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        if !keys.contains(&name.as_str()) {
-            let path = e.path();
+fn prune(work: &Path, keys: &[&str], managed: &BTreeMap<String, Installed>) -> Result<(), String> {
+    for (name, entry) in managed {
+        let path = folder(work).join(name);
+        if entry.error.is_empty()
+            && plain_name(name)
+            && !keys.contains(&name.as_str())
+            && path.exists()
+        {
             fs::remove_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
@@ -260,7 +279,8 @@ pub fn install(
         .filter(|r| is_data_only(r, minecraft))
         .map(|r| r.key.as_str())
         .collect();
-    prune(work, &keys)?;
+    let managed = load(work);
+    prune(work, &keys, &managed)?;
     for r in records.iter().filter(|r| is_data_only(r, minecraft)) {
         let (Some(jar), Some(info)) = (&r.jar, &r.info) else {
             continue;
@@ -270,11 +290,20 @@ pub fn install(
             ..Installed::default()
         };
         let upgrade_it = upgrades(minecraft) == Some(true);
-        let result = if plain_name(&r.key) {
-            drop_carry(work, &r.key)
-                .and_then(|()| install_one(jar, &folder(work).join(&r.key), upgrade_it))
-        } else {
+        let target = folder(work).join(&r.key);
+        let result = if !plain_name(&r.key) {
             Err(format!("{:?} is not a plain folder name", r.key))
+        } else if target.exists()
+            && !managed
+                .get(&r.key)
+                .is_some_and(|entry| entry.error.is_empty())
+        {
+            Err(format!(
+                "{} already exists and is not managed by this modpack",
+                target.display()
+            ))
+        } else {
+            drop_carry(work, &r.key).and_then(|()| install_one(jar, &target, upgrade_it))
         };
         match result {
             Ok(notes) => {
@@ -428,6 +457,27 @@ mod tests {
             fs::read_to_string(pack.join("data/m/worldgen/noise/ice.json")).unwrap(),
             NOISE
         );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn reporting_and_pruning_do_not_claim_unmanaged_packs() {
+        let root = root("unmanaged");
+        let work = root.join("work");
+        let files = [("pack.mcmeta", META), ("data/m/function/a.mcfunction", "")];
+        let records = [record("browser", jar(&root, "browser", &files))];
+        let browser = folder(&work).join("browser");
+        fs::create_dir_all(&browser).unwrap();
+        fs::write(browser.join("pack.mcmeta"), "browser data").unwrap();
+        assert_eq!(install(&work, &[], "26.4", &|_| {}), Ok(0));
+        for _ in 0..2 {
+            assert_eq!(install(&work, &records, "26.4", &|_| {}), Ok(0));
+            assert!(load(&work)["browser"].error.contains("not managed"));
+            assert_eq!(
+                fs::read_to_string(browser.join("pack.mcmeta")).unwrap(),
+                "browser data"
+            );
+        }
         fs::remove_dir_all(&root).unwrap();
     }
 

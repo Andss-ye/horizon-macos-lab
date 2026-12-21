@@ -358,11 +358,7 @@ impl Job<'_> {
             project: project.id.clone(),
             slug: project.slug.clone(),
             title: project.title.clone(),
-            kind: if check.world_datapack {
-                Kind::DataPack
-            } else {
-                Kind::Mod
-            },
+            kind: project.kind,
             version: version.id.clone(),
             number: version.number.clone(),
             file: relative,

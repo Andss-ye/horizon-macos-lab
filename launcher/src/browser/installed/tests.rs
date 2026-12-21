@@ -567,7 +567,7 @@ fn fabric_world_datapacks_install_and_remove_only_the_new_world_template() {
 
     let entries = install(&fake, &ruby, false, home, NONE).unwrap();
     assert_eq!(entries[0].file, "new-world-datapacks/ruby");
-    assert_eq!(entries[0].kind, Kind::DataPack);
+    assert_eq!(entries[0].kind, ruby.kind);
     assert_eq!(entries[0].verdict.as_deref(), Some("Works"));
     assert!(path.join(recipe).is_file());
     assert!(path.join("pack.mcmeta").is_file());
@@ -575,6 +575,10 @@ fn fabric_world_datapacks_install_and_remove_only_the_new_world_template() {
     assert!(!home.join("horizon-mods/ruby").exists());
     assert!(!home.join("horizon-mods.txt").exists());
     assert_eq!(world.read_dir().unwrap().count(), 0);
+    fake.release("ruby", "2", &[], &jar, false);
+    let updated = install(&fake, &ruby, true, home, NONE).unwrap();
+    assert_eq!(updated[0].number, "2");
+    assert_eq!(updated[0].file, entries[0].file);
     remove(home, "ruby").unwrap();
     assert!(!path.exists());
     assert!(Installed::load(home).unwrap().entries.is_empty());

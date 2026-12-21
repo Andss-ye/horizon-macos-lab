@@ -389,6 +389,35 @@ displayName = "Ruby"
     }
 
     #[test]
+    fn fabric_empty_code_lists_and_component_descriptions_port() {
+        let dir = temp("fabric-world-pack-component");
+        let fabric = br#"{"id":"ruby","version":"1.0","entrypoints":{},
+            "mixins":[],"jars":[],"languageAdapters":{}}"#;
+        for (i, (desc, works)) in [
+            (r#"{"translate":"pack.recipes"}"#, true),
+            (r#"["Recipes",{"translate":"pack.recipes"}]"#, true),
+            ("[]", false),
+            ("42", false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let meta = format!(r#"{{"pack":{{"description":{desc}}}}}"#);
+            let source = jar(
+                &dir,
+                &[
+                    ("fabric.mod.json", fabric),
+                    ("pack.mcmeta", meta.as_bytes()),
+                    WORLD_RECIPE,
+                ],
+            );
+            let result = check(&source, &dir.join(format!("out{i}"))).unwrap();
+            assert_eq!(result.world_datapack, works, "{desc}");
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn fabric_overlays_are_kept_and_only_matching_data_counts() {
         let dir = temp("fabric-overlay-world-pack");
         let meta = (
