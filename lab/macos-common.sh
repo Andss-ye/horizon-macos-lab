@@ -36,24 +36,21 @@ lab_check_resources() {
 }
 
 lab_cached_session() {
-    local launcher="${HORIZON_LAUNCHER_BIN:-}" candidate profile session_file
-    if [[ -z "$launcher" ]]; then
-        for profile in release fast debug; do
-            for candidate in "$LAB_ROOT/target/$profile/horizon-launcher" \
-                             "$LAB_ROOT/launcher/target/$profile/horizon-launcher"; do
-                if [[ -f "$candidate" && -x "$candidate" ]]; then
-                    launcher="$candidate"
-                    break 2
-                fi
-            done
-        done
-        launcher="${launcher:-horizon-launcher}"
-    fi
-    command -v "$launcher" >/dev/null || return 1
-    session_file="$(HORIZON_LAUNCHER_NO_SELF_UPDATE=1 "$launcher" account session --cached </dev/null 2>/dev/null)" ||
-        return 1
-    [[ -f "$session_file" && -r "$session_file" && -s "$session_file" ]] || return 1
-    printf '%s\n' "$session_file"
+    local launcher session_file
+    for launcher in "${HORIZON_LAUNCHER_BIN:-}" \
+                    "$LAB_ROOT"/target/{release,fast,debug}/horizon-launcher \
+                    "$(command -v horizon-launcher || true)" \
+                    "/Applications/Horizon.app/Contents/MacOS/horizon-launcher" \
+                    "${HOME:+$HOME/Applications/Horizon.app/Contents/MacOS/horizon-launcher}" \
+                    "$LAB_ROOT"/launcher/target/{release,fast,debug}/horizon-launcher; do
+        [[ -n "$launcher" ]] && command -v "$launcher" >/dev/null || continue
+        session_file="$(HORIZON_LAUNCHER_NO_SELF_UPDATE=1 "$launcher" account session --cached </dev/null 2>/dev/null)" ||
+            continue
+        [[ -f "$session_file" && -r "$session_file" && -s "$session_file" ]] || continue
+        printf '%s\n' "$session_file"
+        return 0
+    done
+    return 1
 }
 
 lab_prepare_resources() {
