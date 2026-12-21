@@ -508,7 +508,11 @@ displayName = "Ruby"
                 ("fabric.mod.json", FABRIC_DATA),
                 (
                     asset,
-                    br#"{"model":{"type":"minecraft:model","model":"minecraft:item/chain"}}"#,
+                    br#"{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data",
+                        "cases":[{"when":"item/chain",
+                            "model":{"type":"minecraft:model","model":"minecraft:item/chain"}}],
+                        "fallback":{"type":"minecraft:special","base":"minecraft:item/chain",
+                            "model":{"type":"minecraft:trident"}}}}"#,
                 ),
             ],
         );
@@ -517,7 +521,13 @@ displayName = "Ruby"
         assert_eq!(check.verdict, Verdict::Works, "{check:?}");
         let carried: serde_json::Value =
             serde_json::from_slice(&fs::read(out.join("carry").join(asset)).unwrap()).unwrap();
-        assert_eq!(carried["model"]["model"], "minecraft:item/iron_chain");
+        let case = &carried["model"]["cases"][0];
+        assert_eq!(case["model"]["model"], "minecraft:item/iron_chain");
+        assert_eq!(case["when"], "item/chain");
+        assert_eq!(
+            carried["model"]["fallback"]["base"],
+            "minecraft:item/iron_chain"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -459,6 +459,23 @@ pub fn renamed_assets(v: &mut Value) -> bool {
     }
 }
 
+fn renamed_item_definition(v: &mut Value) -> bool {
+    match v {
+        Value::Array(a) => a
+            .iter_mut()
+            .fold(false, |changed, v| renamed_item_definition(v) | changed),
+        Value::Object(o) => o.iter_mut().fold(false, |changed, (key, v)| {
+            let renamed = match key.as_str() {
+                "when" => false,
+                "model" | "base" if v.is_string() => renamed_assets(v),
+                _ => renamed_item_definition(v),
+            };
+            changed | renamed
+        }),
+        _ => false,
+    }
+}
+
 /// The fields of 1.21.1's triggers that hold a context-aware predicate (a
 /// list of loot conditions, or an entity predicate), `victims` a list of them.
 const CONTEXT_FIELDS: [&str; 12] = [
@@ -1413,7 +1430,11 @@ pub fn carry(
                     || rel.starts_with("items/"))
                 && name.ends_with(".json")
                 && let Ok(mut model) = serde_json::from_slice::<Value>(&bytes)
-                && renamed_assets(&mut model)
+                && if rel.starts_with("items/") {
+                    renamed_item_definition(&mut model)
+                } else {
+                    renamed_assets(&mut model)
+                }
             {
                 bytes = serde_json::to_vec_pretty(&model).unwrap_or(bytes);
             }
