@@ -4,6 +4,36 @@
 //! The sign-in runs on it, code and all.
 use super::*;
 
+pub(super) enum PlayAfterSignIn {
+    Home,
+    Retry(developer_play::Plan),
+    Java { id: String, server: Option<String> },
+}
+
+#[derive(Default)]
+pub(super) struct PendingPlay(Option<PlayAfterSignIn>);
+
+impl PendingPlay {
+    pub(super) fn request(&mut self, play: PlayAfterSignIn) {
+        self.0 = Some(play);
+    }
+
+    pub(super) fn cancel(&mut self) {
+        self.0 = None;
+    }
+
+    fn resume(&mut self, launch: impl FnOnce(PlayAfterSignIn)) {
+        if let Some(play) = self.0.take() {
+            launch(play);
+        }
+    }
+}
+
+pub(super) fn open_device_link(cx: &mut App, uri: &str, code: &str) {
+    copy_to_clipboard(cx, gpui::ClipboardItem::new_string(code.to_owned()));
+    cx.open_url(uri);
+}
+
 impl Launcher {
     /// Whether the screen covers the window: no owner, and either Play was refused or the player
     /// hasn't read it yet. The data question comes first.
@@ -21,8 +51,36 @@ impl Launcher {
         let under_way = self.sign_in.is_some()
             && !matches!(self.sign_in_state, None | Some(SignInState::Done(_)));
         if !under_way {
+            let pending = std::mem::take(&mut self.play_after_sign_in);
             self.start_sign_in();
+            self.play_after_sign_in = pending;
         }
+    }
+
+    pub(super) fn resume_play_after_sign_in(&mut self) {
+        std::mem::take(&mut self.play_after_sign_in).resume(|play| match play {
+            PlayAfterSignIn::Home => {
+                if self.can_start_selected()
+                    || self.selected_instance().is_some_and(|i| i.java.is_some())
+                {
+                    self.play();
+                } else {
+                    self.prepare_and_play();
+                }
+            }
+            PlayAfterSignIn::Retry(plan) => {
+                if self.can_start(&plan.tag) {
+                    self.starting_pack = plan.pack;
+                    self.joining = plan.joining;
+                    self.quick_play = plan.quick_play;
+                    self.start_client(plan.tag, plan.instance_id);
+                }
+            }
+            PlayAfterSignIn::Java { id, server } => match instances::for_launch_id(&id) {
+                Ok(instance) => self.start_java(instance, server),
+                Err(e) => self.client_error = Some(e),
+            },
+        });
     }
 
     /// Closes it; it comes back with the next refused Play.
@@ -193,12 +251,13 @@ impl Launcher {
             Shown::Idle => body,
         };
         let main = match state {
-            Shown::Code(uri, _) => {
+            Shown::Code(uri, code) => {
                 let uri = uri.to_string();
+                let code = code.to_owned();
                 Some(
                     shell::action("owner-open", shell::Action::Main, &t)
                         .child(shell::label(tr("Open link").to_string()))
-                        .on_click(move |_, _, cx| cx.open_url(&uri)),
+                        .on_click(move |_, _, cx| open_device_link(cx, &uri, &code)),
                 )
             }
             Shown::Starting(_) => None,
@@ -427,8 +486,9 @@ impl Launcher {
             Shown::Idle => card,
         };
         let main: Option<AnyElement> = match state {
-            Shown::Code(uri, _) => {
+            Shown::Code(uri, code) => {
                 let uri = uri.to_string();
+                let code = code.to_owned();
                 Some(
                     ui::button(
                         "owner-open".into(),
@@ -438,7 +498,7 @@ impl Launcher {
                     )
                     .h(px(44.))
                     .px(px(24.))
-                    .on_click(move |_, _, cx| cx.open_url(&uri))
+                    .on_click(move |_, _, cx| open_device_link(cx, &uri, &code))
                     .into_any_element(),
                 )
             }
@@ -549,6 +609,49 @@ fn short_link(uri: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[gpui::test]
+    async fn opening_the_link_copies_the_code_and_shows_confirmation(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        const URL: &str = "https://www.microsoft.com/link";
+        const CODE: &str = "TEST-CODE";
+        cx.update(|cx| open_device_link(cx, URL, CODE));
+        assert_eq!(cx.opened_url().as_deref(), Some(URL));
+        let copied = if let Some(path) = horizon_launcher::desktop_seams::clipboard_file() {
+            std::fs::read_to_string(path).ok()
+        } else {
+            cx.read_from_clipboard().and_then(|item| item.text())
+        };
+        assert_eq!(copied.as_deref(), Some(CODE));
+        assert_eq!(
+            glass_toast::current().map(|(text, _)| text),
+            Some(crate::widgets::copied_message(CODE))
+        );
+    }
+
+    #[test]
+    fn completing_sign_in_resumes_the_requested_play_once() {
+        let mut pending = PendingPlay::default();
+        pending.request(PlayAfterSignIn::Home);
+        let mut plays = 0;
+        pending.resume(|play| {
+            assert!(matches!(play, PlayAfterSignIn::Home));
+            plays += 1;
+        });
+        pending.resume(|_| plays += 1);
+        assert_eq!(plays, 1);
+    }
+
+    #[test]
+    fn cancelling_sign_in_clears_the_requested_play() {
+        let mut pending = PendingPlay::default();
+        pending.request(PlayAfterSignIn::Home);
+        pending.cancel();
+        pending.resume(|_| panic!("cancelled sign-in must not start Play"));
+    }
+
     #[test]
     fn links_are_shown_as_typed() {
         assert_eq!(

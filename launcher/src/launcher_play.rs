@@ -629,7 +629,7 @@ impl Launcher {
                     vars,
                 ))
             });
-            let _ = tx.send(Msg::JavaGame(instance.id, instance.home, cmd));
+            let _ = tx.send(Msg::JavaGame(instance.id, instance.home, server, cmd));
         });
     }
 
@@ -1111,6 +1111,7 @@ impl Launcher {
         }
         self.sign_in_state = None;
         self.sign_in_target = None;
+        self.play_after_sign_in.cancel();
     }
 
     pub(crate) fn choose_folder(&mut self, cx: &mut Context<Self>) {

@@ -110,6 +110,7 @@ pub enum Msg {
     JavaGame(
         String,
         PathBuf,
+        Option<String>,
         Result<(Command, crate::launch::Vars), String>,
     ),
 }
