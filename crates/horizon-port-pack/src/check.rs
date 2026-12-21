@@ -433,6 +433,53 @@ displayName = "Ruby"
     }
 
     #[test]
+    fn modern_fabric_item_model_variants_need_their_own_definition_to_port_as_items() {
+        let dir = temp("modern-item-variants");
+        let trim_model = "assets/ruby/models/item/chestplate_gold_trim.json";
+        let trim_decl = "data/ruby/horizon/item/chestplate_gold_trim.json";
+        let model = br#"{"parent":"minecraft:item/generated"}"#;
+        let mut files: Vec<(&str, &[u8])> = vec![
+            ("fabric.mod.json", FABRIC_DATA),
+            (
+                "assets/ruby/items/chestplate.json",
+                br#"{"model":{"type":"minecraft:select","property":"minecraft:trim_material",
+                    "cases":[{"when":"minecraft:gold",
+                        "model":{"type":"minecraft:model","model":"ruby:item/chestplate_gold_trim"}}],
+                    "fallback":{"type":"minecraft:model","model":"minecraft:item/iron_chestplate"}}}"#,
+            ),
+            (trim_model, model),
+        ];
+        for explicit in [false, true] {
+            if explicit {
+                files.push((
+                    "assets/ruby/items/chestplate_gold_trim.json",
+                    br#"{"model":{"type":"minecraft:model","model":"ruby:item/chestplate_gold_trim"}}"#,
+                ));
+            }
+            let path = jar(&dir, &files);
+            let out = dir.join("out");
+            let check = check(&path, &out).unwrap();
+            assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+            assert_eq!(check.ports, [if explicit { "2 items" } else { "1 item" }]);
+            let carry = out.join("carry");
+            assert!(
+                carry
+                    .join("data/ruby/horizon/item/chestplate.json")
+                    .is_file()
+            );
+            assert_eq!(carry.join(trim_decl).is_file(), explicit);
+            assert_eq!(
+                carry
+                    .join("assets/ruby/items/chestplate_gold_trim.json")
+                    .is_file(),
+                explicit
+            );
+            assert_eq!(fs::read(carry.join(trim_model)).unwrap(), model);
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn modern_item_definitions_skip_blocks_and_invalid_assets_and_keep_existing_items() {
         let dir = temp("modern-item-conflicts");
         let declared = "data/ruby/horizon/item/charm.json";
