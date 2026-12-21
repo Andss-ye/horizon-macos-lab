@@ -1317,6 +1317,7 @@ pub fn carry(
         |name: &str| renamed_in_1_21(name).filter(|new| old && !present.contains(new.as_str()));
     let mut blockstates: BTreeMap<String, Value> = BTreeMap::new();
     let mut item_models = BTreeSet::new();
+    let mut item_definitions = BTreeSet::new();
     // Models another item model's `overrides` switch to (trim looks, a bow's pull): variants, not items.
     let mut model_overrides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut convention = BTreeSet::new();
@@ -1635,6 +1636,16 @@ pub fn carry(
                     blockstates.insert(b.to_owned(), v);
                 }
             } else if let Some(m) = rel
+                .strip_prefix("items/")
+                .and_then(|m| m.strip_suffix(".json"))
+                .filter(|_| own && name.starts_with("assets/"))
+            {
+                if let Ok(v) = serde_json::from_slice::<Value>(&bytes)
+                    && v["model"]["type"].is_string()
+                {
+                    item_definitions.insert(m.to_owned());
+                }
+            } else if let Some(m) = rel
                 .strip_prefix("models/item/")
                 .and_then(|m| m.strip_suffix(".json"))
                 .filter(|_| own)
@@ -1901,13 +1912,18 @@ pub fn carry(
         // Without the oracle's classes an armour piece is known by its vanilla armour tag:
         // worn in its slot, one to a stack.
         let armor = tagged_armor(&inside);
-        for m in item_models.iter().filter(|m| !blockstates.contains_key(*m)) {
+        for m in item_models.union(&item_definitions) {
+            if blockstates.contains_key(m) || decl.join(format!("block/{m}.json")).exists() {
+                continue;
+            }
             let mut v = json!({"template": "minecraft:stick"});
             if let Some(slot) = armor.get(&format!("{id}:{m}")) {
                 v["max_stack_size"] = json!(1);
                 v["components"] = json!({"minecraft:equippable": {"slot": slot}});
             }
-            write_decl("item", m, &v)?;
+            if !decl.join(format!("item/{m}.json")).exists() {
+                write_decl("item", m, &v)?;
+            }
             report.items += 1;
         }
     }

@@ -323,6 +323,9 @@ displayName = "Ruby"
 "#;
     const FABRIC_WITH_ENTRYPOINT: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0",
         "entrypoints": {"main": ["ruby.Init"]}}"#;
+    const FABRIC_DATA: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0"}"#;
+    const MODERN_ITEM: &[u8] =
+        br#"{"model": {"type": "minecraft:model", "model": "minecraft:item/stick"}}"#;
 
     fn temp(name: &str) -> std::path::PathBuf {
         let dir =
@@ -390,6 +393,69 @@ displayName = "Ruby"
             &["java/nio/file/Files"],
             false,
         )
+    }
+
+    #[test]
+    fn a_modern_fabric_item_definition_ports_without_a_local_model() {
+        let dir = temp("modern-item");
+        let asset = "assets/ruby/items/charm.json";
+        let path = jar(
+            &dir,
+            &[("fabric.mod.json", FABRIC_DATA), (asset, MODERN_ITEM)],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 item"]);
+
+        let carry = out.join("carry");
+        assert_eq!(fs::read(carry.join(asset)).unwrap(), MODERN_ITEM);
+        assert!(carry.join("data/ruby/horizon/item/charm.json").is_file());
+        let package = horizon_mod_package::Package::read(&carry).unwrap();
+        let content =
+            horizon_mod_package::content::Content::read(&carry, &package.manifest).unwrap();
+        let ids: Vec<_> = content.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, ["ruby:charm"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn modern_item_definitions_skip_blocks_and_invalid_assets_and_keep_existing_items() {
+        let dir = temp("modern-item-conflicts");
+        let declared = "data/ruby/horizon/item/charm.json";
+        let original = br#"{"template": "minecraft:paper"}"#;
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_DATA),
+                ("assets/ruby/items/charm.json", MODERN_ITEM),
+                ("assets/ruby/models/item/charm.json", b"{}"),
+                (declared, original),
+                ("assets/ruby/items/block.json", MODERN_ITEM),
+                (
+                    "assets/ruby/blockstates/block.json",
+                    br#"{"variants": {"": {"model": "ruby:block/block"}}}"#,
+                ),
+                ("assets/ruby/items/bad.json", b"{"),
+                ("assets/ruby/items/empty.json", b"{}"),
+            ],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Partly, "{check:?}");
+        assert_eq!(&check.ports[..2], ["1 block", "1 item"]);
+
+        let carry = out.join("carry");
+        assert!(carry.join("data/ruby/horizon/block/block.json").is_file());
+        for id in ["block", "bad", "empty"] {
+            assert!(
+                !carry
+                    .join(format!("data/ruby/horizon/item/{id}.json"))
+                    .exists()
+            );
+        }
+        assert_eq!(fs::read(carry.join(declared)).unwrap(), original);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
