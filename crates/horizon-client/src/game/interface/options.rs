@@ -113,11 +113,16 @@ fn macos_window_frame_limit(
     limit: i32,
     option_limit: i32,
     hidden: bool,
+    needs_render: bool,
     focused: bool,
     menu: bool,
 ) -> i32 {
     if hidden {
-        0
+        if needs_render {
+            limit.min(option_limit).min(10)
+        } else {
+            0
+        }
     } else if !focused {
         limit.min(option_limit).min(15)
     } else if menu {
@@ -1029,6 +1034,7 @@ impl Game<'_> {
                 limit,
                 option_limit,
                 self.window_occluded || context.iconified,
+                self.pack_reload.is_some(),
                 context.focused,
                 !context.has_level || self.screen.is_pause_screen(),
             );
@@ -1408,10 +1414,22 @@ mod frame_cap_tests {
             (10, 120, true, true, true, 0),
         ] {
             assert_eq!(
-                macos_window_frame_limit(limit, option_limit, hidden, focused, menu),
+                macos_window_frame_limit(limit, option_limit, hidden, false, focused, menu),
                 expected
             );
         }
+    }
+
+    #[test]
+    fn a_hidden_window_with_pending_render_work_keeps_the_minimized_pace() {
+        assert_eq!(
+            macos_window_frame_limit(120, 120, true, true, false, false),
+            10
+        );
+        assert_eq!(
+            macos_window_frame_limit(10, 5, true, true, false, false),
+            5
+        );
     }
 
     #[test]
