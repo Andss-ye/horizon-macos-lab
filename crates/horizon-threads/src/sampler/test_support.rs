@@ -36,16 +36,6 @@ pub fn cpu_count(nominal_at_1000_hz: u64) -> u64 {
     }
 }
 
-/// The share of wall time, in thousandths, that this thread ran while `spin` burned `cpu_ms` of
-/// CPU. On a loaded runner a spinning thread is preempted, and its wall samples then rightly say
-/// waiting; tests judge the running label against this share.
-pub fn spin_share_permille(cpu_ms: u64, spin: fn(u64)) -> u64 {
-    let (wall, cpu) = (std::time::Instant::now(), super::os::thread_cpu_ns());
-    spin(cpu_ms);
-    let ran = super::os::thread_cpu_ns() - cpu;
-    (ran * 1000 / (wall.elapsed().as_nanos() as u64).max(1)).min(1000)
-}
-
 /// Runs a live sampling measurement up to five times and passes on the first run whose checks all
 /// hold, panicking with every run's failure otherwise. A thread's CPU timer fires on the
 /// scheduler's tick while it runs and its wall timer while the runner gets to deliver it, so on a
