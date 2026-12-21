@@ -170,6 +170,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         + loot
         + report.advancements
         + report.paintings
+        + report.enchantments
         + report.worldgen
         + report.functions
         + c.structures;
@@ -181,6 +182,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         (loot, "loot table", "loot tables"),
         (report.advancements, "advancement", "advancements"),
         (report.paintings, "painting", "paintings"),
+        (report.enchantments, "enchantment", "enchantments"),
         (report.worldgen, "worldgen file", "worldgen files"),
         (report.functions, "function", "functions"),
         (c.textures, "texture", "textures"),
@@ -278,7 +280,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         let what = if fabric_entrypoints || behaviour || check.code.classes > 0 {
             "everything it does is Java code, which Horizon doesn't run"
         } else {
-            "it has no blocks, items, recipes, advancements, paintings, functions or worldgen"
+            "it has no blocks, items, recipes, advancements, paintings, enchantments, functions or worldgen"
         };
         (Verdict::No, format!("Nothing to port: {what}."))
     } else if check.skipped.is_empty() {
@@ -339,6 +341,13 @@ displayName = "Ruby"
     const MURAL: (&str, &[u8]) = (
         "data/ruby/painting_variant/mural.json",
         br#"{"asset_id":"ruby:mural","width":2.0,"height":1}"#,
+    );
+    const SWIFT: (&str, &[u8]) = (
+        "data/ruby/enchantment/swift.json",
+        br##"{"description":"Swift","supported_items":"#minecraft:enchantable/durability",
+            "weight":5,"max_level":3,"min_cost":{"base":1,"per_level_above_first":1},
+            "max_cost":{"base":10,"per_level_above_first":1},"anvil_cost":1,"slots":["any"],
+            "effects":{"minecraft:item_damage":[{"effect":{"type":"multiply","factor":0.5}}]}}"##,
     );
     const GREET: (&str, &[u8]) = ("data/ruby/function/greet.mcfunction", b"say Hello\n");
     const LOAD_TAG: (&str, &[u8]) = (
@@ -632,6 +641,62 @@ displayName = "Ruby"
             assert!(!out.join("carry").join(loot).exists());
             assert!(out.join("outside").join(loot).is_file());
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_declarative_enchantments_port_without_java() {
+        let dir = temp("fabric-enchantment");
+        let path = jar(&dir, &[("fabric.mod.json", FABRIC_DATA), SWIFT]);
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 enchantment"]);
+        assert_eq!(fs::read(out.join("carry").join(SWIFT.0)).unwrap(), SWIFT.1);
+
+        let mut without_effects: serde_json::Value = serde_json::from_slice(SWIFT.1).unwrap();
+        without_effects.as_object_mut().unwrap().remove("effects");
+        let bytes = serde_json::to_vec(&without_effects).unwrap();
+        let path = jar(&dir, &[("fabric.mod.json", FABRIC_DATA), (SWIFT.0, &bytes)]);
+        let check = super::check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 enchantment"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn custom_effects_and_invalid_enchantments_do_not_count_as_portable() {
+        let dir = temp("fabric-unportable-enchantment");
+        let out = dir.join("out");
+        for (from, to) in [
+            ("minecraft:item_damage", "ruby:custom_effect"),
+            ("multiply", "ruby:custom_effect"),
+            ("\"weight\":5", "\"weight\":0"),
+            ("\"slots\":[\"any\"]", "\"slots\":[\"unknown\"]"),
+        ] {
+            let invalid = std::str::from_utf8(SWIFT.1).unwrap().replace(from, to);
+            let path = jar(
+                &dir,
+                &[
+                    ("fabric.mod.json", FABRIC_DATA),
+                    (SWIFT.0, invalid.as_bytes()),
+                ],
+            );
+            let check = check(&path, &out).unwrap();
+            assert_eq!(check.verdict, Verdict::No, "{check:?}");
+            assert!(check.ports.is_empty());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_declarative_enchantments_port_but_their_java_entrypoint_does_not_run() {
+        let dir = temp("fabric-enchantment-with-java");
+        let path = jar(&dir, &[("fabric.mod.json", FABRIC_WITH_ENTRYPOINT), SWIFT]);
+        let check = check(&path, &dir.join("out")).unwrap();
+        assert_eq!(check.verdict, Verdict::Partly, "{check:?}");
+        assert_eq!(check.ports, ["1 enchantment"]);
+        assert!(check.summary.contains("Java entrypoints"));
         fs::remove_dir_all(&dir).unwrap();
     }
 
