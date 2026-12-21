@@ -228,6 +228,12 @@ leaves who plays unchanged. `account session` is not an MCP tool: its file holds
 only the game reads it. Renewing in the launcher does not change the token a running game
 already holds until the game asks.
 
+For a new game launch, `account session --cached [NAME_OR_UUID]` instead uses the
+selected account when no name is given. It prints a read-once session file only when the
+saved token has more than an hour left and ownership was verified less than 24 hours ago.
+It never contacts the authentication services; without `--cached`, a name or UUID is
+required and the launcher still forces renewal.
+
 ### Profile heads, progress, and targeted re-sign-in
 
 Microsoft accounts show their public Minecraft profile head in Settings, the selected-account

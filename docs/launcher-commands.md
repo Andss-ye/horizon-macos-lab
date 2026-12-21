@@ -212,11 +212,12 @@ MCP: `account_refresh`.
 
 ## `horizon-launcher account session`
 
-Renew an account's session for a game already running: prints the read-once session file it hands over (`--json`: {"session_file"} or {"authentication"} when it can't).
+Hand a Minecraft session to the game: prints the read-once session file it hands over (`--json`: {"session_file"} or {"authentication"} when it can't).
 
-    horizon-launcher account session <WHO>
+    horizon-launcher account session [WHO]
 
-- `WHO`
+- `WHO`: Account name or UUID; with --cached, defaults to the selected account
+- `--cached`: Reuse a trusted local session without refreshing over the network
 
 MCP: none: the game's own session handoff.
 

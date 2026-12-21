@@ -8,4 +8,8 @@ lab_prepare_resources
 
 game="$LAB_ROOT/.local/macos-lab-play"
 mkdir -p "$game"
-exec "$LAB_BIN" --game-dir "$game" --home "$game" --resources "$LAB_RESOURCES"
+set -- --game-dir "$game" --home "$game" --resources "$LAB_RESOURCES"
+if session_file="$(lab_cached_session)"; then
+    set -- "$@" --session-file "$session_file"
+fi
+exec "$LAB_BIN" "$@"

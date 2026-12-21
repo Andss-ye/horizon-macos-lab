@@ -384,6 +384,38 @@ pub fn renew_for_game(dir: &Path, who: &str) -> Result<PathBuf, Status> {
     )
 }
 
+/// Hand over a trusted saved session without contacting the authentication services.
+pub fn cached_for_game(dir: &Path, who: Option<&str>) -> Result<PathBuf, Status> {
+    cached_for_game_with(&Accounts::load(), who, store, dir)
+}
+
+pub(super) fn cached_for_game_with<'a>(
+    accounts: &Accounts,
+    who: Option<&str>,
+    store: impl FnOnce() -> &'a dyn SecretStore,
+    dir: &Path,
+) -> Result<PathBuf, Status> {
+    let account = match who {
+        Some(who) => accounts.find(who),
+        None => accounts.selected(),
+    }
+    .ok_or_else(|| Status::from_secrets(None))?;
+    let store = store();
+    let _operation = lock_within(store, Some(Duration::ZERO)).map_err(|e| Status::failed(&e))?;
+    let secrets = read(store, &account.uuid)
+        .map_err(|e| Status::failed(&e))?
+        .ok_or_else(|| Status::from_secrets(None))?;
+    if !secrets.trusted_at(now()) {
+        let mut status = Status::from_secrets(Some(&secrets));
+        if status.state == State::Ready {
+            status.state = State::NeedsRefresh;
+            status.message = status.label().into();
+        }
+        return Err(status);
+    }
+    write_session_file(dir, account, &secrets).map_err(|e| Status::failed(&e))
+}
+
 pub(super) fn renew_for_game_with(
     ep: &Endpoints,
     client_id: Option<&str>,
