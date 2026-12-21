@@ -467,6 +467,22 @@ jobs:
           echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
           echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=2" >> "$GITHUB_ENV"
+      - name: Enable swap for Rust workspace tests
+        if: runner.environment == 'github-hosted'
+        run: |
+          swap=/mnt/swapfile
+          if [ -e "$swap" ]; then
+            active_swap=$(swapon --show=NAME --noheadings --raw)
+            if grep -Fxq "$swap" <<< "$active_swap"; then
+              sudo swapoff "$swap"
+            fi
+            sudo rm -- "$swap"
+          fi
+          sudo install -m 600 /dev/null "$swap"
+          sudo fallocate -l 10G "$swap"
+          sudo mkswap "$swap"
+          sudo swapon "$swap"
+          free -m
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
