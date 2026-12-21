@@ -285,6 +285,11 @@ impl Game<'_> {
         if !ours {
             return;
         }
+        if cfg!(target_os = "macos")
+            && let WindowEvent::Occluded(occluded) = event
+        {
+            self.window_occluded = occluded;
+        }
         if let Some(modifiers) = held_modifiers(origin, self.unclaimed_window, &event) {
             self.unclaimed_modifiers = Some(modifiers);
         }
