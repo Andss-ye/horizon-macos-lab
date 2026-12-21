@@ -465,7 +465,7 @@ jobs:
           df -h "$RUNNER_TEMP"
           echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
           echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
-          echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+          echo "CARGO_BUILD_JOBS=1" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=2" >> "$GITHUB_ENV"
       - name: Enable swap for Rust workspace tests
         if: runner.environment == 'github-hosted'
@@ -551,7 +551,7 @@ jobs:
             trap 'kill "$probe" 2>/dev/null || true; wait "$probe" 2>/dev/null || true; df -h . || true' EXIT
           fi
           # Keep Cargo diagnostics on stderr without printing all artifact records to the CI log.
-          cargo +stable test --locked --workspace --lib --bins --tests --no-run $TIMINGS --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo-messages.json"
+          bash tools/ci/rust_test_scope.sh build cargo +stable test --locked --workspace --lib --bins --tests --no-run $TIMINGS --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo-messages.json"
       - name: Test Rust core and voxel kernel correctness
         # A commit the queue already tested is only built, so the build folder keeps main's build.
         if: steps.queued.outputs.tested != 'true'
@@ -564,6 +564,7 @@ jobs:
             probe=$!
             trap 'kill "$probe" 2>/dev/null || true; wait "$probe" 2>/dev/null || true; df -h . || true' EXIT
           fi
+          bash tools/ci/rust_test_scope.sh test bash --noprofile --norc -eo pipefail -s <<'TESTS'
           # The build is done and Cargo holds no lock while tests run, so the three test phases share the 16 cores
           # (the build leaves them ~70% idle, and one binary at a time left them idle again: horizon-world's unit
           # tests alone ran 48 s with the other binaries waiting). The unit and integration binaries run 4 at a time
@@ -588,6 +589,7 @@ jobs:
             fi
           done
           exit $status
+          TESTS
       - name: Upload the cargo build timings
         # Also after a failed test: the build, and so its timings, finished before the tests ran.
         if: "!cancelled() && github.ref == 'refs/heads/main'"
