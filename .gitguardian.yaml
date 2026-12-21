@@ -1,0 +1,5 @@
+version: 2
+secret:
+  ignored_paths:
+    # Upstream test-only key for the mock server.
+    - crates/horizon-mod-registry/tests/app-key.pem
