@@ -1,8 +1,20 @@
 #!/usr/bin/env bash
-# Usage: tools/ci/load_probe.sh
+# Usage: tools/ci/load_probe.sh [--watch]
 # One line on how hard a verify part used its runner, for choosing runner sizes (#18843): its cores, the load averages,
 # how busy the cores were on average since the machine started (a Blacksmith runner starts for one job), memory, and
 # the job's seconds so far. It only prints: no value it cannot read stops it, and the steps add `|| echo` as well.
+if [ "${1:-}" = --watch ]; then
+  delay=
+  trap 'if [ -n "$delay" ]; then kill "$delay" 2>/dev/null || true; fi; exit 0' TERM INT
+  while :; do
+    free -m
+    ps -e -o pid,ppid,etimes,stat,rss,comm --sort=-rss | head -n 9
+    sleep 60 &
+    delay=$!
+    wait "$delay"
+    delay=
+  done
+fi
 cores=$(nproc 2>/dev/null) || cores='?'
 load=$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null) || load='?'
 # /proc/stat's first line: user nice system idle iowait irq softirq steal, in ticks of all cores since boot.

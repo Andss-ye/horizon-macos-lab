@@ -114,6 +114,8 @@ pub struct Report {
     pub loot_tables_added: usize,
     /// Worldgen and structure files (`data/<id>/worldgen/`, `structure/`).
     pub worldgen: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub functions: usize,
     /// Recipes left as they were: custom types, NeoForge conditions, results before 1.20.5.
     pub recipes_kept: Vec<String>,
     /// Of those, the recipes whose result names its item as `item` ([`result_before_1_20_5`]).
@@ -1369,6 +1371,7 @@ pub fn carry(
     let mut blockstates: BTreeMap<String, Value> = BTreeMap::new();
     let mut item_models = BTreeSet::new();
     let mut item_definitions = BTreeSet::new();
+    let mut functions = BTreeSet::new();
     // Models another item model's `overrides` switch to (trim looks, a bow's pull): variants, not items.
     let mut model_overrides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut convention = BTreeSet::new();
@@ -1656,7 +1659,7 @@ pub fn carry(
                     bytes = serde_json::to_vec_pretty(&advancement).unwrap_or(bytes);
                 }
                 if !path.is_empty() && !path.ends_with('/') && vanilla_advancement(&advancement) {
-                    advancements.insert(name);
+                    advancements.insert(name.clone());
                 } else {
                     advancements.remove(&name);
                 }
@@ -1732,7 +1735,17 @@ pub fn carry(
             }
         }
         write(&dest, &bytes)?;
+        if keep
+            && let Some(("data", _, rel)) = split(&name)
+            && rel
+                .strip_prefix("function/")
+                .and_then(|path| path.strip_suffix(".mcfunction"))
+                .is_some_and(|path| !path.is_empty() && !path.ends_with('/'))
+        {
+            functions.insert(name);
+        }
     }
+    report.functions = functions.len();
     // Entries the mod adds to other structure sets in Java code, for the
     // structures it has.
     for (file, set, entries) in crate::legacy_structure_mods::ctov::code_set_entries(id) {

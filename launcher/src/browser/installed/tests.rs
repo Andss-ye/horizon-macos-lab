@@ -484,6 +484,50 @@ fn mod_jar(id: &str, files: &[(&str, &str)]) -> Vec<u8> {
 }
 
 #[test]
+fn fabric_function_only_jars_install_as_enabled_horizon_mods() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let mut fake = Fake::default();
+    let mut ruby = project("ruby", Kind::Mod);
+    ruby.loaders = vec!["fabric".into()];
+    fake.add(ruby);
+
+    let function = ("data/ruby/function/greet.mcfunction", "say Hello\n");
+    let tag = (
+        "data/minecraft/tags/function/load.json",
+        r#"{"values":["ruby:greet"]}"#,
+    );
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, text) in [
+        ("fabric.mod.json", r#"{"id":"ruby","version":"1.0"}"#),
+        function,
+        tag,
+    ] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    let jar = zip.finish().unwrap().into_inner();
+    fake.release("ruby", "1", &[], &jar, false);
+
+    let entries = install(&fake, &fake.project("ruby").unwrap(), false, home, NONE).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].file, "horizon-mods/ruby");
+    assert_eq!(entries[0].verdict.as_deref(), Some("Works"));
+    for (name, text) in [function, tag] {
+        assert_eq!(
+            fs::read_to_string(home.join(&entries[0].file).join(name)).unwrap(),
+            text
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(home.join("horizon-mods.txt")).unwrap(),
+        "mod.ruby:true\n"
+    );
+}
+
+#[test]
 fn java_mods_are_ported_turned_on_refused_on_clashes_and_removed() {
     let home = home("java");
     let mut fake = Fake::default();
