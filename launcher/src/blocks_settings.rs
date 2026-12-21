@@ -942,6 +942,7 @@ impl Launcher {
             None
         } else if let Some(SignInState::Code(code)) = &self.sign_in_state {
             let (uri, user_code) = (code.verification_uri.clone(), code.user_code.clone());
+            let open_code = user_code.clone();
             let (private_uri, link_uri) = (uri.clone(), uri.clone());
             // A private window picks the account; without one the link is for the player to carry over.
             let private = if microsoft::has_private_window() {
@@ -975,8 +976,9 @@ impl Launcher {
                     )
                     .child(private)
                     .child(
-                        button("sign-in-open", "Open link", Kind::Secondary, &t)
-                            .on_click(move |_, _, cx| cx.open_url(&uri)),
+                        button("sign-in-open", "Open link", Kind::Secondary, &t).on_click(
+                            move |_, _, cx| owner_page::open_device_link(cx, &uri, &open_code),
+                        ),
                     )
                     .child(
                         button("sign-in-cancel", "Cancel", Kind::Ghost, &t).on_click(cx.listener(

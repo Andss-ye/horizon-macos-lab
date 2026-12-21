@@ -25,7 +25,7 @@ pub(super) fn say(text: impl Into<String>) {
 }
 
 /// The line still showing, and its number.
-fn current() -> Option<(String, u64)> {
+pub(super) fn current() -> Option<(String, u64)> {
     let mut line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     if line.as_ref().is_some_and(|l| l.1.elapsed() >= SHOWN) {
         *line = None;

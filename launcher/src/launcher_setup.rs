@@ -285,6 +285,7 @@ impl Launcher {
             pending_recheck: None,
             sign_in: None,
             sign_in_state: None,
+            play_after_sign_in: Default::default(),
             keychain: None,
             owner: None,
             owner_screen_open: false,
