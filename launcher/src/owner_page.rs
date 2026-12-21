@@ -3,6 +3,7 @@
 //! without one (those who played offline before the gate), and again whenever Play is refused.
 //! The sign-in runs on it, code and all.
 use super::*;
+use std::sync::atomic::AtomicBool;
 
 pub(super) enum PlayAfterSignIn {
     Home,
@@ -16,6 +17,16 @@ pub(super) struct PendingPlay(Option<PlayAfterSignIn>);
 impl PendingPlay {
     pub(super) fn request(&mut self, play: PlayAfterSignIn) {
         self.0 = Some(play);
+    }
+
+    pub(super) fn retry_unless_stopped(
+        &mut self,
+        stop: Option<&AtomicBool>,
+        play: impl FnOnce() -> PlayAfterSignIn,
+    ) {
+        if !stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+            self.request(play());
+        }
     }
 
     pub(super) fn cancel(&mut self) {
@@ -650,6 +661,29 @@ mod tests {
         pending.request(PlayAfterSignIn::Home);
         pending.cancel();
         pending.resume(|_| panic!("cancelled sign-in must not start Play"));
+    }
+
+    #[test]
+    fn signing_in_retries_only_launches_that_were_not_stopped() {
+        let mut pending = PendingPlay::default();
+        let stop = AtomicBool::new(true);
+        let launch = || PlayAfterSignIn::Java {
+            id: "test-instance".into(),
+            server: None,
+        };
+        pending.retry_unless_stopped(Some(&stop), launch);
+        pending.resume(|_| panic!("sign-in must not retry a stopped launch"));
+
+        stop.store(false, Ordering::Relaxed);
+        for stop in [Some(&stop), None] {
+            pending.retry_unless_stopped(stop, launch);
+            let mut resumed = false;
+            pending.resume(|play| {
+                assert!(matches!(play, PlayAfterSignIn::Java { id, .. } if id == "test-instance"));
+                resumed = true;
+            });
+            assert!(resumed);
+        }
     }
 
     #[test]

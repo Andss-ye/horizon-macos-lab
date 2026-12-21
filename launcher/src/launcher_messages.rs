@@ -142,7 +142,9 @@ impl Launcher {
                         Err(e) => {
                             if e == account::NoOwner::default().to_string() {
                                 self.play_after_sign_in
-                                    .request(owner_page::PlayAfterSignIn::Java { id, server });
+                                    .retry_unless_stopped(stop.as_deref(), || {
+                                        owner_page::PlayAfterSignIn::Java { id, server }
+                                    });
                                 self.owner = Some(false);
                                 self.owner_screen_open = true;
                                 self.client_error = Some(account::NoOwner::default().in_window());
@@ -173,19 +175,22 @@ impl Launcher {
                 } => {
                     self.perf
                         .record_since("launcher.play.handoff_ms", found.sent);
+                    let stop = self.pre_launch_stop.take();
                     if let Some(tag) = self
                         .starting_client
                         .take()
                         .filter(|_| found.owner == Some(false))
                     {
                         self.play_after_sign_in
-                            .request(owner_page::PlayAfterSignIn::Retry(developer_play::Plan {
-                                tag,
-                                instance_id: self.starting_instance.clone(),
-                                pack: self.starting_pack.clone(),
-                                joining: self.joining.clone(),
-                                quick_play: self.quick_play.clone(),
-                            }));
+                            .retry_unless_stopped(stop.as_deref(), || {
+                                owner_page::PlayAfterSignIn::Retry(developer_play::Plan {
+                                    tag,
+                                    instance_id: self.starting_instance.clone(),
+                                    pack: self.starting_pack.clone(),
+                                    joining: self.joining.clone(),
+                                    quick_play: self.quick_play.clone(),
+                                })
+                            });
                     }
                     self.starting_instance = None;
                     self.starting_pack = None;
@@ -207,7 +212,6 @@ impl Launcher {
                     }
                     self.client_error = notice;
                     self.client_vars = vars;
-                    let stop = self.pre_launch_stop.take();
                     match horizon_launcher::launch::unless_stopped(*prepared, stop.as_deref()) {
                         Ok(cmd) => {
                             self.client_home = cmd.get_current_dir().map(|d| d.to_path_buf());
