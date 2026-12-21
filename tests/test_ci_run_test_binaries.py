@@ -340,6 +340,22 @@ printf 'ok a::slow <7.500s>\\nok a::fast <0.001s>\\n' > "$log"
             self.assertFalse((root / "cargo-args").exists(), "the listing pass must not run")
 
     @unittest.skipUnless(os.name == "posix" and shutil.which("sh"), "requires a POSIX shell")
+    def test_live_warning_names_the_running_binary_before_its_finished_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "crates/horizon-world").mkdir(parents=True)
+            binary = root / "slow"
+            warning = "test a::slow has been running for over 60 seconds"
+            binary.write_text(f"#!/bin/sh\necho '{warning}'\necho 'completed output'\n")
+            binary.chmod(0o755)
+            cargo = self.fake_toolchain(root, [binary])
+            code, output = self.run_main("--jobs", "1", "--live-warnings", "--", str(cargo), "test")
+            self.assertEqual(code, 0, output)
+            self.assertRegex(output, rf"horizon-world .*\(PID \d+\): {warning}")
+            self.assertLess(output.index(warning), output.index("     Running "))
+            self.assertIn("completed output", output)
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("sh"), "requires a POSIX shell")
     def test_missing_prebuilt_messages_fails_closed_without_listing(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

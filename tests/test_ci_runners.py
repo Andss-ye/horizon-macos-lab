@@ -985,7 +985,67 @@ class VerifyGateTests(unittest.TestCase):
         build, = [step for step in steps if "--message-format=json-render-diagnostics" in step.get("run", "")]
         self.assertEqual(cleanup["if"], "runner.environment == 'github-hosted'")
         self.assertLess(steps.index(cleanup), steps.index(build))
-        self.assertIn('echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"', cleanup["run"])
+        self.assertIn('echo "CARGO_BUILD_JOBS=1" >> "$GITHUB_ENV"', cleanup["run"])
+        self.assertIn('echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=2" >> "$GITHUB_ENV"',
+                      cleanup["run"])
+
+    def test_rust_build_and_test_have_separate_deadlines_and_live_diagnostics(self):
+        steps = self.jobs["verify-test"]["steps"]
+        build, = [step for step in steps if "--message-format=json-render-diagnostics" in step.get("run", "")]
+        tests, = [step for step in steps if "run_test_binaries.py" in step.get("run", "")]
+        self.assertLess(steps.index(build), steps.index(tests))
+        self.assertEqual(build["timeout-minutes"], 40)
+        self.assertEqual(tests["timeout-minutes"], 15)
+        self.assertEqual(tests["if"], "steps.queued.outputs.tested != 'true'")
+        self.assertIn('--no-run $TIMINGS --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo-messages.json"',
+                      build["run"])
+        self.assertIn('--live-warnings --jobs 4 --from-messages "$RUNNER_TEMP/cargo-messages.json"', tests["run"])
+        self.assertIn("--lib --bins --tests mod_content::tests:: -- --ignored", tests["run"])
+        self.assertIn("cargo +stable test --locked --workspace --doc", tests["run"])
+        self.assertNotIn("--quiet", tests["run"])
+        for phase in (build, tests):
+            self.assertIn("bash tools/ci/load_probe.sh --watch &", phase["run"])
+        self.assertIn("bash tools/ci/rust_test_scope.sh build cargo +stable test", build["run"])
+        self.assertIn("bash tools/ci/rust_test_scope.sh test bash --noprofile --norc -eo pipefail -s <<'TESTS'",
+                      tests["run"])
+
+    def test_rust_test_scope_preserves_command_and_environment(self):
+        wrapper = (ROOT / "tools/ci/rust_test_scope.sh").read_text()
+        mocks = """
+sudo() {
+    if [[ $* == *journalctl* ]]; then
+        echo "scope journal requested" >&2
+        return 0
+    fi
+    [[ "$1 $2 $3 $4 $5" == "-n -E /usr/bin/systemd-run --scope --quiet" ]] || return 99
+    shift 5
+    [[ $1 == --unit=horizon-rust-test-*.scope ]] || return 99
+    [[ "$2 $3 $4 $5 $6 $7" == "-p MemoryMax=12G -p MemorySwapMax=3G -p OOMPolicy=kill" ]] || return 99
+    [[ "$8 $9 ${10}" == "--uid=$(id -u) --gid=$(id -g) --" ]] || return 99
+    shift 10
+    export PATH=/usr/bin:/bin HOME=/root
+    echo "entered scope" >&2
+    "$@"
+}
+"""
+        command = ('set -- test bash -c \'read -r line; '
+                   'printf "%s\\n" "$PATH" "$HOME" "$CARGO_BUILD_JOBS" "$RUNNER_TEMP" "$line" '
+                   '"${SCCACHE_SERVER_UDS:-}"; exit 43\'\n')
+        script = mocks + command + "{\n" + wrapper + "\n} <<< 'test phase body'\n"
+        env = {"CARGO_BUILD_JOBS": "1", "RUNNER_TEMP": "/runner temp", "SCCACHE_SERVER_UDS": ""}
+        for hosted in ("true", "false"):
+            with self.subTest(hosted=hosted):
+                result = self.bash(script, {**env, "HOSTED": hosted})
+                self.assertEqual(result.returncode, 43, result.stderr)
+                *received_env, socket = result.stdout.splitlines()
+                self.assertEqual(received_env,
+                                 [os.environ["PATH"], os.environ["HOME"], "1", "/runner temp", "test phase body"])
+                if hosted == "true":
+                    self.assertRegex(socket, r"^/runner temp/ssc-test-\d+\.sock$")
+                else:
+                    self.assertEqual(socket, "")
+                self.assertEqual("entered scope" in result.stderr, hosted == "true")
+                self.assertEqual("scope journal requested" in result.stderr, hosted == "true")
 
     def test_rust_tests_enable_swap_before_build_only_on_a_disposable_runner(self):
         steps = self.jobs["verify-test"]["steps"]
