@@ -103,6 +103,8 @@ pub struct Report {
     pub advancements: usize,
     #[serde(skip_serializing_if = "is_zero")]
     pub paintings: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub enchantments: usize,
     /// Advancements whose criteria were rewritten ([`upgrade_advancement`]).
     pub advancements_upgraded: usize,
     /// Damage types' death message types and effects that are not vanilla's
@@ -1316,7 +1318,7 @@ fn variant_models(overrides: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<St
     variants
 }
 
-fn portable_painting(value: &Value) -> bool {
+fn valid_resource_id(id: &str) -> bool {
     fn resource_part(part: &str) -> bool {
         !matches!(part, "" | "." | "..")
             && part
@@ -1324,29 +1326,108 @@ fn portable_painting(value: &Value) -> bool {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
     }
 
-    fn text_component(value: &Value) -> bool {
+    let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    resource_part(ns) && path.split('/').all(resource_part)
+}
+
+fn text_component(value: &Value) -> bool {
+    match value {
+        Value::String(_) => true,
+        Value::Array(items) => !items.is_empty() && items.iter().all(text_component),
+        Value::Object(map) => !map.is_empty(),
+        _ => false,
+    }
+}
+
+fn portable_painting(value: &Value) -> bool {
+    let Some(obj) = value.as_object() else {
+        return false;
+    };
+    let asset = obj.get("asset_id").and_then(Value::as_str);
+    asset.is_some_and(valid_resource_id)
+        && ["width", "height"].into_iter().all(|key| {
+            obj.get(key)
+                .and_then(Value::as_f64)
+                .is_some_and(|n| (1.0..=16.0).contains(&n) && n.fract() == 0.0)
+        })
+        && ["title", "author"]
+            .into_iter()
+            .all(|key| obj.get(key).is_none_or(text_component))
+}
+
+fn portable_enchantment(value: &Value) -> bool {
+    fn vanilla_id(id: &str) -> bool {
+        id.split_once(':').is_none_or(|(ns, _)| ns == "minecraft") && valid_resource_id(id)
+    }
+
+    fn vanilla_effect_types(value: &Value) -> bool {
         match value {
-            Value::String(_) => true,
-            Value::Array(items) => !items.is_empty() && items.iter().all(text_component),
-            Value::Object(map) => !map.is_empty(),
-            _ => false,
+            Value::Array(items) => items.iter().all(vanilla_effect_types),
+            Value::Object(fields) => {
+                fields
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .is_none_or(vanilla_id)
+                    && fields.values().all(vanilla_effect_types)
+            }
+            _ => true,
         }
+    }
+
+    fn item_spec(id: &str) -> bool {
+        valid_resource_id(id.strip_prefix('#').unwrap_or(id))
     }
 
     let Some(obj) = value.as_object() else {
         return false;
     };
-    let asset = obj.get("asset_id").and_then(Value::as_str);
-    asset.is_some_and(|id| {
-        let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
-        resource_part(ns) && path.split('/').all(resource_part)
-    }) && ["width", "height"].into_iter().all(|key| {
-        obj.get(key)
-            .and_then(Value::as_f64)
-            .is_some_and(|n| (1.0..=16.0).contains(&n) && n.fract() == 0.0)
-    }) && ["title", "author"]
-        .into_iter()
-        .all(|key| obj.get(key).is_none_or(text_component))
+    let supported = match obj.get("supported_items") {
+        Some(Value::String(id)) => item_spec(id),
+        Some(Value::Array(items)) => items
+            .iter()
+            .all(|item| item.as_str().is_some_and(item_spec)),
+        _ => false,
+    };
+    obj.get("description").is_some_and(text_component)
+        && supported
+        && obj
+            .get("weight")
+            .and_then(Value::as_u64)
+            .is_some_and(|n| (1..=1024).contains(&n))
+        && obj
+            .get("max_level")
+            .and_then(Value::as_u64)
+            .is_some_and(|n| (1..=255).contains(&n))
+        && obj
+            .get("slots")
+            .and_then(Value::as_array)
+            .is_some_and(|slots| {
+                slots.iter().all(|slot| {
+                    matches!(
+                        slot.as_str(),
+                        Some(
+                            "any"
+                                | "mainhand"
+                                | "offhand"
+                                | "hand"
+                                | "feet"
+                                | "legs"
+                                | "chest"
+                                | "head"
+                                | "armor"
+                                | "body"
+                                | "saddle"
+                        )
+                    )
+                })
+            })
+        && obj.get("effects").is_none_or(|effects| {
+            effects.as_object().is_some_and(|entries| {
+                entries
+                    .iter()
+                    .all(|(key, value)| vanilla_id(key) && vanilla_effect_types(value))
+            })
+        })
 }
 
 /// The folder mod's id for a jar's mod id: its folder, log and settings key, `[a-z0-9_]{1,64}`.
@@ -1416,6 +1497,7 @@ pub fn carry(
     let mut block_loot = BTreeSet::new();
     let mut advancements = BTreeSet::new();
     let mut paintings = BTreeSet::new();
+    let mut enchantments = BTreeSet::new();
     let mut biome_conventions = BTreeSet::new();
     // The convention item tags the mod's own item tags include (`#c:dusts/redstone` in its
     // `c:dusts`): they need the loader's as much as a recipe naming them does.
@@ -1736,6 +1818,18 @@ pub fn carry(
                 } else {
                     paintings.remove(&name);
                 }
+            } else if name.starts_with("data/")
+                && rel
+                    .strip_prefix("enchantment/")
+                    .and_then(|path| path.strip_suffix(".json"))
+                    .is_some_and(|path| !path.is_empty() && !path.ends_with('/'))
+                && let Ok(enchantment) = serde_json::from_slice(&bytes)
+            {
+                if portable_enchantment(&enchantment) {
+                    enchantments.insert(name.clone());
+                } else {
+                    enchantments.remove(&name);
+                }
             } else if rel.starts_with("loot_table/") && name.starts_with("data/") {
                 if let Some(b) = rel
                     .strip_prefix("loot_table/blocks/")
@@ -1840,6 +1934,7 @@ pub fn carry(
     }
     report.advancements = advancements.len();
     report.paintings = paintings.len();
+    report.enchantments = enchantments.len();
     definition_variants.extend(variant_models(&model_overrides));
     let registered = |m: &str| facts.is_some_and(|f| f.items.contains_key(&format!("{id}:{m}")));
     item_models.retain(|m| !definition_variants.contains(m) || registered(m));
