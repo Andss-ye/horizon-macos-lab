@@ -986,6 +986,8 @@ class VerifyGateTests(unittest.TestCase):
         self.assertEqual(cleanup["if"], "runner.environment == 'github-hosted'")
         self.assertLess(steps.index(cleanup), steps.index(build))
         self.assertIn('echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"', cleanup["run"])
+        self.assertIn('echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=1" >> "$GITHUB_ENV"',
+                      cleanup["run"])
 
     def test_rust_tests_enable_swap_before_build_only_on_a_disposable_runner(self):
         steps = self.jobs["verify-test"]["steps"]
