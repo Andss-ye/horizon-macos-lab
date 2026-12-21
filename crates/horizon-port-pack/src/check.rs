@@ -79,7 +79,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 /// `out/carry-report.json` beside it). The carry is the folder mod an
 /// install copies.
 pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
-    let info = jar::read(jar_path)?;
+    let (info, fabric_entrypoints) = jar::read_for_check(jar_path)?;
     let file = fs::File::open(jar_path).map_err(|e| format!("{}: {e}", jar_path.display()))?;
     let mut zip =
         crate::zip_intake::open(file).map_err(|e| format!("{}: {e}", jar_path.display()))?;
@@ -190,6 +190,13 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
             .push("blocks take the closest vanilla block's shape, hardness and sounds".into());
     }
     let mut skipped = Vec::new();
+    if fabric_entrypoints {
+        // The class census does not read method bodies, so it cannot establish
+        // that an initializer does nothing besides registering content.
+        skipped.push(
+            "Java entrypoints declared in fabric.mod.json (Horizon does not run them)".into(),
+        );
+    }
     if !report.blocks_unknown.is_empty() {
         skipped.push(plural(
             report.blocks_unknown.len(),
@@ -263,7 +270,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
     check.skipped = skipped;
     let behaviour = check.code.behaviour();
     (check.verdict, check.summary) = if content == 0 {
-        let what = if behaviour || check.code.classes > 0 {
+        let what = if fabric_entrypoints || behaviour || check.code.classes > 0 {
             "everything it does is Java code, which Horizon doesn't run"
         } else {
             "it has no blocks, items, recipes or worldgen"
@@ -314,6 +321,8 @@ modId = "ruby"
 version = "1.0"
 displayName = "Ruby"
 "#;
+    const FABRIC_WITH_ENTRYPOINT: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0",
+        "entrypoints": {"main": ["ruby.Init"]}}"#;
 
     fn temp(name: &str) -> std::path::PathBuf {
         let dir =
@@ -370,6 +379,85 @@ displayName = "Ruby"
             "{:?}",
             c.skipped
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn fabric_initializer() -> Vec<u8> {
+        crate::classes::tests_support::class_with(
+            "ruby/Init",
+            "java/lang/Object",
+            &["onInitialize"],
+            &["java/nio/file/Files"],
+            false,
+        )
+    }
+
+    #[test]
+    fn a_fabric_jar_with_only_an_entrypoint_does_not_run() {
+        let dir = temp("fabric-code");
+        let class = fabric_initializer();
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_WITH_ENTRYPOINT),
+                ("ruby/Init.class", &class),
+            ],
+        );
+        let check = check(&path, &dir.join("out")).unwrap();
+        assert_eq!(check.verdict, Verdict::No, "{check:?}");
+        assert!(check.ports.is_empty());
+        assert!(check.summary.contains("Java code"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_content_ports_but_its_java_entrypoint_does_not_run() {
+        let dir = temp("fabric-mixed");
+        let class = fabric_initializer();
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_WITH_ENTRYPOINT),
+                ("ruby/Init.class", &class),
+                ("assets/ruby/models/item/ruby.json", b"{}"),
+            ],
+        );
+        let check = check(&path, &dir.join("out")).unwrap();
+        assert_eq!(check.verdict, Verdict::Partly, "{check:?}");
+        assert_eq!(check.ports, ["1 item"]);
+        assert!(check.summary.contains("Java entrypoints"));
+        assert!(check.summary.contains("Horizon does not run them"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn dual_loader_content_reports_declared_fabric_entrypoints() {
+        let dir = temp("dual-loader");
+        let class = fabric_initializer();
+        let empty = br#"{"id": "ruby", "entrypoints": {"main": []}}"#;
+        for (metadata, verdict) in [
+            (FABRIC_WITH_ENTRYPOINT, Verdict::Partly),
+            (empty.as_slice(), Verdict::Works),
+            (b"{".as_slice(), Verdict::Works),
+        ] {
+            let path = jar(
+                &dir,
+                &[
+                    ("META-INF/neoforge.mods.toml", TOML),
+                    ("fabric.mod.json", metadata),
+                    ("ruby/Init.class", &class),
+                    ("assets/ruby/models/item/ruby.json", b"{}"),
+                ],
+            );
+            let check = check(&path, &dir.join("out")).unwrap();
+            assert_eq!(check.verdict, verdict, "{check:?}");
+            assert_eq!(check.loader, "neoforge");
+            assert_eq!(check.ports, ["1 item"]);
+            assert_eq!(
+                check.summary.contains("Java entrypoints"),
+                verdict == Verdict::Partly
+            );
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

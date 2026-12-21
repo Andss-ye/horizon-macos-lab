@@ -530,7 +530,8 @@ fn java_mods_are_ported_turned_on_refused_on_clashes_and_removed() {
     );
     // The jar isn't kept, its check is.
     assert!(!home
-        .join("mod-browser/checks-1/.downloads/ruby-1.zip")
+        .join(super::super::java::CHECKS)
+        .join(".downloads/ruby-1.zip")
         .exists());
 
     let clash = install(&fake, &fake.project("gem").unwrap(), false, &home, NONE).unwrap_err();
@@ -583,7 +584,7 @@ fn a_cached_refusal_of_a_hyphenated_id_is_checked_again() {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let dir = home.join("mod-browser/checks-1").join(&sha[..40]);
+    let dir = home.join(super::super::java::CHECKS).join(&sha[..40]);
     let jar_path = home.join("a-b.jar");
     fs::write(&jar_path, &jar).unwrap();
     let mut old = horizon_port_pack::check::check(&jar_path, &dir).unwrap();
@@ -1186,7 +1187,7 @@ fn a_damaged_cached_port_cannot_replace_a_working_mod() {
     let path = home.join("horizon-mods/a_b/horizon-mod.toml");
     let before = fs::read(&path).unwrap();
     let hash = format!("{:x}", sha2::Sha512::digest(&jar));
-    let cache = home.join("mod-browser/checks-1").join(&hash[..40]);
+    let cache = home.join(super::super::java::CHECKS).join(&hash[..40]);
     fs::write(cache.join("carry/horizon-mod.toml"), "broken").unwrap();
     fake.release("ab", "2", &[], &jar, false);
     assert!(install(&fake, &project, false, home, NONE).is_err());
