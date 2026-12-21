@@ -161,8 +161,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
     let recipes = report
         .recipes_upgraded
         .saturating_sub(report.recipes_unregistered.len());
-    let loot = (c.loot_tables + report.loot_tables_added)
-        .saturating_sub(report.loot_tables_unregistered.len());
+    let loot = report.loot_tables;
     let machines = report.machine_recipes;
     let content = report.blocks.len()
         + report.items
@@ -330,6 +329,7 @@ displayName = "Ruby"
     const FABRIC_DATA: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0"}"#;
     const MODERN_ITEM: &[u8] =
         br#"{"model": {"type": "minecraft:model", "model": "minecraft:item/stick"}}"#;
+    const BONUS_LOOT: &[u8] = br#"{"type":"minecraft:chest","pools":[]}"#;
     const MILESTONE: (&str, &[u8]) = (
         "data/ruby/advancement/milestone.json",
         br#"{"criteria":{"milestone":{"trigger":"minecraft:inventory_changed"}}}"#,
@@ -541,6 +541,44 @@ displayName = "Ruby"
             carried["model"]["fallback"]["base"],
             "minecraft:item/iron_chain"
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_owned_loot_tables_count_as_portable() {
+        let dir = temp("fabric-loot-table");
+        let loot = "data/ruby/loot_table/chests/bonus.json";
+        let path = jar(
+            &dir,
+            &[("fabric.mod.json", FABRIC_DATA), (loot, BONUS_LOOT)],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 loot table"]);
+        assert!(out.join("carry").join(loot).is_file());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_loot_tables_left_out_do_not_count_as_portable() {
+        let dir = temp("fabric-loot-table-left-out");
+        let out = dir.join("out");
+        for (loot, bytes) in [
+            ("data/minecraft/loot_table/chests/bonus.json", BONUS_LOOT),
+            ("data/ruby/loot_table/chests/bad.json", b"{".as_slice()),
+            (
+                "data/ruby/loot_table/chests/missing_item.json",
+                br#"{"type":"minecraft:chest","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"ruby:missing"}]}]}"#.as_slice(),
+            ),
+        ] {
+            let path = jar(&dir, &[("fabric.mod.json", FABRIC_DATA), (loot, bytes)]);
+            let check = check(&path, &out).unwrap();
+            assert_eq!(check.verdict, Verdict::No, "{check:?}");
+            assert!(check.ports.is_empty());
+            assert!(!out.join("carry").join(loot).exists());
+            assert!(out.join("outside").join(loot).is_file());
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

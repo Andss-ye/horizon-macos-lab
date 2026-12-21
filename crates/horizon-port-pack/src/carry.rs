@@ -96,6 +96,8 @@ pub struct Report {
     /// JSON that does not parse, a carver of a type written in Java.
     pub unreadable: BTreeMap<String, String>,
     pub recipes_upgraded: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub loot_tables: usize,
     pub loot_tables_upgraded: usize,
     #[serde(skip_serializing_if = "is_zero")]
     pub advancements: usize,
@@ -2256,8 +2258,8 @@ fn loot_items<'a>(table: &'a Value, out: &mut Vec<&'a str>) {
 
 /// Moves the recipes making or taking an undeclared item of the mod's own namespaces, and the
 /// loot tables naming one, from `inside` to `outside` ([`Report::recipes_unregistered`],
-/// [`Report::loot_tables_unregistered`]). The declared items are the blocks with their item and
-/// the items under `data/<id>/horizon/`.
+/// [`Report::loot_tables_unregistered`]) and counts the remaining loot tables. The declared
+/// items are the blocks with their item and the items under `data/<id>/horizon/`.
 fn unregistered_files(
     inside: &Path,
     outside: &Path,
@@ -2323,6 +2325,9 @@ fn unregistered_files(
                         .is_some_and(|(n, _)| owned.contains(&n) && !declared.contains(*item))
                 });
                 if !unknown {
+                    if kind == "loot_table" && path.extension().is_some_and(|ext| ext == "json") {
+                        report.loot_tables += 1;
+                    }
                     continue;
                 }
                 let rel = path.strip_prefix(inside).map_err(|e| e.to_string())?;
