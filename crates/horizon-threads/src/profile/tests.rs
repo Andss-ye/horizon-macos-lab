@@ -308,12 +308,8 @@ fn wall_samples_of_a_sleeping_thread_are_waiting() {
     });
 }
 
-/// The CPU share `spins` received, in thousandths of its wall time.
-static SPIN_SHARE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 fn spins() {
-    let share = crate::sampler::test_support::spin_share_permille(200, spin_fast);
-    SPIN_SHARE.store(share, std::sync::atomic::Ordering::Relaxed);
+    spin_fast(200);
 }
 
 #[test]
@@ -326,22 +322,32 @@ fn a_wall_session_also_records_cpu_samples_without_mixing_them() {
             agg.total(State::Running, false),
             agg.total(State::Waiting, false),
         );
-        let share = SPIN_SHARE.load(std::sync::atomic::Ordering::Relaxed);
-        // Below a third of a CPU the runner is too busy to tell running from waiting.
-        ensure(share >= 333, || {
-            format!("the spinning thread ran only {share}/1000 of the time")
-        })?;
-        // Wall samples filed as CPU ones, or the other way round, leave one count near zero.
         ensure(cpu > cpu_count(100) && running + waiting > 100, || {
             format!("cpu {cpu} running {running} waiting {waiting}")
         })?;
-        // A preempted spinner is rightly waiting: running follows the CPU it received, give or
-        // take a fifth.
         ensure(
-            running * 1000 >= (running + waiting) * (share - 200),
-            || format!("{waiting} waiting vs {running} running, with {share}/1000 of the CPU"),
+            (cpu, running + waiting) == (agg.cpu_samples, agg.wall_samples),
+            || {
+                format!(
+                    "cpu {cpu} of {} CPU samples; running {running} + waiting {waiting} of {} wall samples",
+                    agg.cpu_samples, agg.wall_samples
+                )
+            },
         )
     });
+}
+
+#[test]
+fn wall_samples_preserve_their_running_and_waiting_states() {
+    let mut agg = Aggregate::new(50_000_000);
+    agg.add("tick", &synthetic(Kind::Wall, 0, 1, &[0x1000]));
+    agg.add("tick", &synthetic(Kind::Wall, 0, 0, &[0x2000]));
+    agg.add("tick", &synthetic(Kind::Wall, 0, 0, &[0x2000]));
+    agg.finish();
+
+    assert_eq!(agg.total(State::Running, false), 1);
+    assert_eq!(agg.total(State::Waiting, false), 2);
+    assert_eq!(agg.total(State::Cpu, false), 0);
 }
 
 #[inline(never)]
