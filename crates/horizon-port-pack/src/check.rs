@@ -430,6 +430,37 @@ displayName = "Ruby"
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn dual_loader_content_reports_declared_fabric_entrypoints() {
+        let dir = temp("dual-loader");
+        let class = fabric_initializer();
+        let empty = br#"{"id": "ruby", "entrypoints": {"main": []}}"#;
+        for (metadata, verdict) in [
+            (FABRIC_WITH_ENTRYPOINT, Verdict::Partly),
+            (empty.as_slice(), Verdict::Works),
+            (b"{".as_slice(), Verdict::Works),
+        ] {
+            let path = jar(
+                &dir,
+                &[
+                    ("META-INF/neoforge.mods.toml", TOML),
+                    ("fabric.mod.json", metadata),
+                    ("ruby/Init.class", &class),
+                    ("assets/ruby/models/item/ruby.json", b"{}"),
+                ],
+            );
+            let check = check(&path, &dir.join("out")).unwrap();
+            assert_eq!(check.verdict, verdict, "{check:?}");
+            assert_eq!(check.loader, "neoforge");
+            assert_eq!(check.ports, ["1 item"]);
+            assert_eq!(
+                check.summary.contains("Java entrypoints"),
+                verdict == Verdict::Partly
+            );
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// Fabric allows `-` in a mod id: its folder mod's id has `_`, its files keep the namespace.
     #[test]
     fn a_hyphenated_fabric_id_carries_with_its_namespace() {

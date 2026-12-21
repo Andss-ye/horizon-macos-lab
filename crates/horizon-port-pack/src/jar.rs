@@ -151,6 +151,11 @@ fn read_inner(path: &Path, strict: bool) -> Result<ReadJar, String> {
         if !tomls.is_empty() {
             ReadJar {
                 info: metadata(&tomls)?,
+                fabric_entrypoints: text(&mut zip, "fabric.mod.json")
+                    .ok()
+                    .flatten()
+                    .and_then(|t| serde_json::from_str(&t).ok())
+                    .is_some_and(|v| has_fabric_entrypoints(&v)),
                 ..ReadJar::default()
             }
         } else if let Some(t) = text(&mut zip, "fabric.mod.json")? {
@@ -346,13 +351,6 @@ fn fabric_metadata(text: &str) -> Result<ReadJar, String> {
         .map(|(id, _)| id.clone())
         .filter(|id| !NOT_MODS.contains(&id.as_str()) && !id.starts_with("fabric"))
         .collect();
-    let fabric_entrypoints = v["entrypoints"].as_object().is_some_and(|entrypoints| {
-        entrypoints.values().any(|entries| {
-            entries
-                .as_array()
-                .is_some_and(|entries| !entries.is_empty())
-        })
-    });
     Ok(ReadJar {
         info: JarInfo {
             mod_id: s("id"),
@@ -363,7 +361,17 @@ fn fabric_metadata(text: &str) -> Result<ReadJar, String> {
             census: Census::default(),
         },
         loader: Some(JarLoader::Fabric),
-        fabric_entrypoints,
+        fabric_entrypoints: has_fabric_entrypoints(&v),
+    })
+}
+
+fn has_fabric_entrypoints(v: &serde_json::Value) -> bool {
+    v["entrypoints"].as_object().is_some_and(|entrypoints| {
+        entrypoints.values().any(|entries| {
+            entries
+                .as_array()
+                .is_some_and(|entries| !entries.is_empty())
+        })
     })
 }
 
