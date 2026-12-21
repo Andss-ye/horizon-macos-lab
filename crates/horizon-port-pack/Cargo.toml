@@ -7,6 +7,7 @@ rust-version.workspace = true
 description = "Port a Java modpack to Horizon: import, inventory, classification and data carry-over (docs/modpacks.md)"
 
 [dependencies]
+horizon-assets = { path = "../horizon-assets" }
 # Content path rules only (no runtime): what the game's content loader accepts.
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false }
 serde = { version = "1", features = ["derive"] }

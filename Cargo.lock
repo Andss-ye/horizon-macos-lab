@@ -3338,6 +3338,7 @@ dependencies = [
 name = "horizon-port-pack"
 version = "0.1.0"
 dependencies = [
+ "horizon-assets",
  "horizon-mod-api",
  "horizon-mod-api-gen",
  "horizon-mod-package",

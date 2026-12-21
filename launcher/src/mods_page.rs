@@ -2847,6 +2847,10 @@ impl Launcher {
                 .children(
                     support
                         .reason()
+                        .or_else(|| match m.checks.get(&(p.source, p.id.clone())) {
+                            Some(Checking::Done(c)) if c.world_datapack => Some(c.summary.as_str()),
+                            _ => None,
+                        })
                         .map(|r| div().text_color(t.ink_soft).child(r.to_string())),
                 )
                 .children(

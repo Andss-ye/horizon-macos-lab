@@ -14,11 +14,12 @@ pub(super) use transaction::{checked, move_new, staging, write_atomic};
 
 pub(crate) const MANIFEST: &str = "mod-browser.json";
 /// The folders the browser installs into: an entry's `file` is always inside one of them.
-const FOLDERS: [&str; 5] = [
+const FOLDERS: [&str; 6] = [
     "mods",
     "resourcepacks",
     "shaderpacks",
     super::java::MODS_DIR,
+    horizon_port_pack::datapacks::NEW_WORLD_PACKS,
     crate::native_mods::INSTALLED,
 ];
 /// How deep required dependencies are followed.
@@ -586,12 +587,13 @@ fn remove_matching(
         .find(|e| want(e))
         .cloned()
         .ok_or_else(|| format!("{name} wasn't installed by the browser."))?;
-    // A ported mod is a folder in horizon-mods/; everything else listed is a
-    // file. Deriving this from the entry's location, not its source, keeps a
-    // jar-file entry removable, and the type check keeps a folder swapped in
-    // for a file refused by publish's prepare.
-    let directory = entry.file.split('/').next() == Some(super::java::MODS_DIR)
-        && fs::symlink_metadata(home.join(&entry.file)).is_ok_and(|m| m.is_dir());
+    let directory = match entry.file.split('/').next() {
+        Some(horizon_port_pack::datapacks::NEW_WORLD_PACKS) => true,
+        Some(super::java::MODS_DIR) => {
+            fs::symlink_metadata(home.join(&entry.file)).is_ok_and(|m| m.is_dir())
+        }
+        _ => false,
+    };
     let removed_jars = if entry.kind == Kind::Mod {
         crate::jars::listed_in_package(&home.join(&entry.file))
     } else {

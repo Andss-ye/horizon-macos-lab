@@ -5,7 +5,10 @@
 //! world it creates (`horizon_client::datapack::NEW_WORLD_PACKS`). A world made earlier is left
 //! as it is: its terrain was generated without them.
 use crate::{inventory::Record, pipeline, pipeline::Log, upgrade};
+use horizon_assets::pack_metadata::{DATA_PACK_FORMAT, overlays_for};
+use horizon_assets::resource_source::stays_inside;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     fs,
@@ -13,10 +16,130 @@ use std::{
 };
 
 const REPORT: &str = "datapacks.json";
+pub const NEW_WORLD_PACKS: &str = "new-world-datapacks";
+pub const CHECK_OUTPUT: &str = "datapack";
 
 /// The profile's packs for new worlds, in the profile's game folder (`<work>/home`).
 pub fn folder(work: &Path) -> PathBuf {
-    work.join("home").join("new-world-datapacks")
+    work.join("home").join(NEW_WORLD_PACKS)
+}
+
+/// A Fabric data pack that needs its own world pack layer rather than mod namespaces.
+pub(crate) fn check_fabric(
+    jar: &Path,
+    names: &[String],
+    out: &Path,
+) -> Result<Option<bool>, String> {
+    if !names.iter().any(|n| n == "fabric.mod.json")
+        || !names.iter().any(|n| n == "pack.mcmeta")
+        || !names.iter().any(|n| n.contains("data/"))
+        || names.iter().any(|n| {
+            let n = n.to_ascii_lowercase();
+            n.ends_with(".class") || n.ends_with(".jar") || n.starts_with("meta-inf/jars/")
+        })
+    {
+        return Ok(None);
+    }
+    let files = upgrade::read_pack(jar)?;
+    let Some(fabric) = files
+        .get("fabric.mod.json")
+        .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+    else {
+        return Ok(None);
+    };
+    if [
+        "entrypoints",
+        "mixins",
+        "jars",
+        "accessWidener",
+        "languageAdapters",
+    ]
+    .iter()
+    .any(|key| fabric.get(key).is_some())
+    {
+        return Ok(None);
+    }
+    let Some(meta) = files.get("pack.mcmeta").and_then(|bytes| {
+        serde_json::Deserializer::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
+            .into_iter::<Value>()
+            .next()?
+            .ok()
+    }) else {
+        return Ok(None);
+    };
+    if !meta["pack"]["description"].is_string() && !meta["pack"]["description"]["text"].is_string()
+    {
+        return Ok(None);
+    }
+    let Ok(overlays) = overlays_for(&meta, DATA_PACK_FORMAT) else {
+        return Ok(None);
+    };
+    let portable = |name: &str, bytes: &[u8], overlay: bool| {
+        let Some((ns, rest)) = name.strip_prefix("data/").and_then(|p| p.split_once('/')) else {
+            return false;
+        };
+        let Some((kind, _)) = rest.split_once('/') else {
+            return false;
+        };
+        (overlay || (ns == "minecraft" && kind != "tags"))
+            && match kind {
+                "function" => rest.ends_with(".mcfunction") && std::str::from_utf8(bytes).is_ok(),
+                "advancement" | "dimension" | "dimension_type" | "enchantment" | "loot_table"
+                | "painting_variant" | "predicate" | "recipe" | "structure" | "tags"
+                | "worldgen" => {
+                    (kind == "structure" && rest.ends_with(".nbt"))
+                        || (rest.ends_with(".json")
+                            && serde_json::from_slice::<Value>(bytes).is_ok_and(|v| v.is_object()))
+                }
+                _ => false,
+            }
+    };
+    let prefixes: Vec<_> = overlays.iter().map(|dir| format!("{dir}/")).collect();
+    let mut visible = BTreeMap::new();
+    for (name, bytes) in &files {
+        if name.starts_with("data/") {
+            visible.insert(name.as_str(), (bytes.as_slice(), false));
+        }
+    }
+    for prefix in &prefixes {
+        for (name, bytes) in files.range(prefix.clone()..) {
+            if !name.starts_with(prefix) {
+                break;
+            }
+            let name = &name[prefix.len()..];
+            if name.starts_with("data/") {
+                visible.insert(name, (bytes.as_slice(), true));
+            }
+        }
+    }
+    if !visible
+        .into_iter()
+        .any(|(name, (bytes, overlay))| portable(name, bytes, overlay))
+    {
+        return Ok(None);
+    }
+    let in_tree = |name: &str, tree: &str| {
+        name.starts_with(tree)
+            || name.split_once('/').is_some_and(|(dir, rest)| {
+                rest.starts_with(tree)
+                    && meta["overlays"]["entries"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|entry| entry["directory"].as_str() == Some(dir))
+            })
+    };
+    let has_assets = files.keys().any(|name| in_tree(name, "assets/"));
+    let payload = files
+        .into_iter()
+        .filter(|(name, _)| {
+            name == "pack.mcmeta"
+                || name == "pack.png"
+                || (stays_inside(name) && in_tree(name, "data/"))
+        })
+        .collect();
+    upgrade::write_pack(payload, out)?;
+    Ok(Some(has_assets))
 }
 
 /// What became of one data-only jar.

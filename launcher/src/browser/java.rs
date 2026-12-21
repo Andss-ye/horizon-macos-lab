@@ -9,12 +9,13 @@
 //! `options.txt` and turns it on in `horizon-mods.txt`, where the game's Options > Mods reads it.
 use super::{installed::Entry, pick, FileRef, Kind, Project, Source, Support, Version};
 use horizon_port_pack::check::{self, Check, Verdict};
+use horizon_port_pack::datapacks::{CHECK_OUTPUT, NEW_WORLD_PACKS};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Where the checks are kept, under the game folder. Its name changes when the check finds
 /// more, so older answers are checked again.
-pub(super) const CHECKS: &str = "mod-browser/checks-9";
+pub(super) const CHECKS: &str = "mod-browser/checks-10";
 /// The game's mod folder and on-list, beside `options.txt` (`horizon_client::mod_list`).
 pub const MODS_DIR: &str = "horizon-mods";
 const MODS_LIST: &str = "horizon-mods.txt";
@@ -312,44 +313,56 @@ impl Job<'_> {
             }
         }
         let file = version.file().expect("pick keeps versions with a file");
-        let carry = checked_dir(home, file)
-            .expect("checked above")
-            .join("carry");
-        let relative = format!("{MODS_DIR}/{}", check.mod_id);
+        let output = if check.world_datapack {
+            CHECK_OUTPUT
+        } else {
+            "carry"
+        };
+        let carry = checked_dir(home, file).expect("checked above").join(output);
+        let relative = Self::relative(&check)?;
         let old = self.refusal(project, &check)?;
         progress(&format!("Installing {}", project.title), 1.);
         let stage = super::installed::staging(home)?;
         let part = stage.path().join("carry");
         copy_dir(&carry, &part)?;
-        let package = horizon_platform::mod_package::Package::read(&part)?;
-        if package.manifest.id != check.mod_id {
-            return Err(format!(
-                "{}: {}",
-                carry.display(),
-                std::io::ErrorKind::InvalidData
-            ));
+        let enable = (!check.world_datapack).then_some(check.mod_id.as_str());
+        if let Some(id) = enable {
+            let package = horizon_platform::mod_package::Package::read(&part)?;
+            if package.manifest.id != id {
+                return Err(format!(
+                    "{}: {}",
+                    carry.display(),
+                    std::io::ErrorKind::InvalidData
+                ));
+            }
+            // Retire a legacy interrupted staging folder before it can load alongside the port.
+            let legacy = staging(home, id);
+            if legacy.is_dir()
+                && horizon_platform::mod_package::Package::read(&legacy)
+                    .is_ok_and(|p| p.manifest.id == id)
+            {
+                fs::rename(&legacy, stage.path().join("legacy"))
+                    .map_err(|e| format!("{}: {e}", legacy.display()))?;
+            }
         }
-        // Retire a legacy interrupted staging folder before it can load alongside the port.
-        let legacy = staging(home, &check.mod_id);
-        if legacy.is_dir()
-            && horizon_platform::mod_package::Package::read(&legacy)
-                .is_ok_and(|p| p.manifest.id == check.mod_id)
-        {
-            fs::rename(&legacy, stage.path().join("legacy"))
-                .map_err(|e| format!("{}: {e}", legacy.display()))?;
-        }
-        let mut ids = vec![check.mod_id.as_str()];
-        if let Some(id) = old.as_ref().and_then(super::horizon::mod_id) {
-            ids.push(id);
-        }
-        let enabled = settings(home, &ids, Some(&check.mod_id))?;
+        let ids: Vec<_> = enable
+            .into_iter()
+            .chain(old.as_ref().and_then(super::horizon::mod_id))
+            .collect();
+        let enabled = (!ids.is_empty())
+            .then(|| settings(home, &ids, enable))
+            .transpose()?;
         let (algo, hash) = file.checksum().expect("checked files have one");
         let entry = Entry {
             source: project.source,
             project: project.id.clone(),
             slug: project.slug.clone(),
             title: project.title.clone(),
-            kind: Kind::Mod,
+            kind: if check.world_datapack {
+                Kind::DataPack
+            } else {
+                Kind::Mod
+            },
             version: version.id.clone(),
             number: version.number.clone(),
             file: relative,
@@ -370,23 +383,35 @@ impl Job<'_> {
             home,
             old.as_ref().map(|o| o.file.as_str()),
             Some((&entry.file, &part)),
-            Some(enabled),
+            enabled,
             true,
         )?;
         done.push(entry);
         Ok(())
     }
 
+    fn relative(check: &Check) -> Result<String, String> {
+        let id = &check.mod_id;
+        if check.world_datapack {
+            let name = super::safe_name(id).ok_or("The datapack id is not a folder name.")?;
+            Ok(format!("{NEW_WORLD_PACKS}/{name}"))
+        } else {
+            Ok(format!("{MODS_DIR}/{id}"))
+        }
+    }
+
     /// Why `project`, checked as `check`, can't go in, else its own earlier install if any.
     fn refusal(&self, project: &Project, check: &Check) -> Result<Option<Entry>, String> {
         let home = self.home;
-        let relative = format!("{MODS_DIR}/{}", check.mod_id);
+        let relative = Self::relative(check)?;
         let installed = super::installed::Installed::load(home)?;
         let ours = |e: &Entry| e.source == project.source && e.project == project.id;
         if let Some(other) = installed.entries.iter().find(|e| {
-            e.kind == Kind::Mod
-                && !ours(e)
-                && (e.file == relative || e.namespaces.iter().any(|n| check.namespaces.contains(n)))
+            !ours(e)
+                && (e.file == relative
+                    || (!check.world_datapack
+                        && e.kind == Kind::Mod
+                        && e.namespaces.iter().any(|n| check.namespaces.contains(n))))
         }) {
             return Err(format!(
                 "{} shares its id or namespace with {}, installed already: remove one first.",
@@ -402,7 +427,10 @@ impl Job<'_> {
         }
         // A Fabric id's `-` is `_` here: `a-b` would take the id of an installed `a_b.hmod`, which
         // the game refuses twice and whose `mod.a_b` setting removing this mod would clear.
-        if let Some(other) = id_in_use(home, &check.mod_id, &target) {
+        if let Some(other) = (!check.world_datapack)
+            .then(|| id_in_use(home, &check.mod_id, &target))
+            .flatten()
+        {
             return Err(format!(
                 "Another mod already uses the id {} ({}): remove it first to install {}.",
                 check.mod_id,

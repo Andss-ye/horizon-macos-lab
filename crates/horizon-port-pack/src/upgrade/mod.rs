@@ -338,7 +338,7 @@ pub fn copy_into(input: &Path, out: &Path) -> Result<(), String> {
     write_pack(read_pack(input)?, out)
 }
 
-fn write_pack(files: BTreeMap<String, Vec<u8>>, out: &Path) -> Result<(), String> {
+pub(crate) fn write_pack(files: BTreeMap<String, Vec<u8>>, out: &Path) -> Result<(), String> {
     for (path, bytes) in files {
         if !is_inside(Path::new(&path)) {
             return Err(format!("{path}: leaves {}", out.display()));
