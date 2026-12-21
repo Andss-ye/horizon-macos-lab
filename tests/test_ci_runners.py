@@ -994,6 +994,24 @@ class VerifyGateTests(unittest.TestCase):
         self.assertEqual(swap["if"], "runner.environment == 'github-hosted'")
         self.assertLess(steps.index(swap), steps.index(build))
 
+    def test_rust_tests_disable_active_swap_before_replacing_it(self):
+        swap, = [step for step in self.jobs["verify-test"]["steps"] if "sudo swapon " in step.get("run", "")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "swapfile"
+            path.touch()
+            mocks = """
+swapon() {
+    [ "$*" = '--show=NAME --noheadings --raw' ] || return 1
+    printf '%s\\n' "$SWAP_FILE"
+}
+sudo() { printf '%s\\n' "$1"; }
+free() { :; }
+"""
+            script = swap["run"].replace("/mnt/swapfile", shlex.quote(str(path)))
+            result = self.bash(mocks + script, {"SWAP_FILE": str(path)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["swapoff", "rm", "install", "fallocate", "mkswap", "swapon"])
+
     def test_the_gate_reads_every_part_and_always_runs(self):
         self.assertEqual(self.jobs["verify"]["needs"], list(VERIFY_NEEDS))
         # Without always() a failed or skipped part would skip verify, which GitHub counts as passed.
