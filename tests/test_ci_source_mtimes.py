@@ -162,15 +162,18 @@ class BlacksmithBuildFolderTests(unittest.TestCase):
         for name, job in jobs.items():
             steps = job.get("steps", [])
             builds = [i for i, step in enumerate(steps) if BUILDS.search(step.get("run", ""))]
-            if not builds or "blacksmith-" not in str(job.get("runs-on")):
+            mounts = [i for i, step in enumerate(steps)
+                      if step.get("uses", "").startswith("useblacksmith/stickydisk@")]
+            if not mounts:
                 continue
             with self.subTest(job=name):
-                mount = next(i for i, step in enumerate(steps)
-                             if step.get("uses", "").startswith("useblacksmith/stickydisk@"))
+                self.assertEqual(len(mounts), 1)
+                mount = mounts[0]
                 restore = next(i for i, step in enumerate(steps) if "tools/ci/build_folder.sh" in step.get("run", ""))
                 self.assertLess(mount, restore)
                 self.assertLess(restore, builds[0])
                 self.assertEqual(steps[restore]["run"], f"tools/ci/build_folder.sh {steps[mount]['with']['path']}")
+                self.assertEqual(steps[mount]["if"], "startsWith(runner.name, 'blacksmith-')")
                 self.assertEqual(steps[mount]["if"], steps[restore]["if"])
                 keys.append(steps[mount]["with"]["key"])
                 commits.append(steps[mount]["with"].get("commit"))

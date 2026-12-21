@@ -63,9 +63,9 @@ def gnu_date() -> bool:
         return False
 
 
-# verify's parts: our checks runners only with SELF_HOSTED_CI=all, Blacksmith's otherwise.
+# verify's parts: our checks runners only with SELF_HOSTED_CI=all, GitHub's otherwise.
 ONLY_WITH_ALL = re.compile(r"^\$\{\{ vars\.SELF_HOSTED_CI == 'all' && fromJSON\('\[\"self-hosted\", \"linux\", "
-                           r"\"horizon-checks\"\]'\) \|\| 'blacksmith-\d+vcpu-ubuntu-2404' \}\}$")
+                           r"\"horizon-checks\"\]'\) \|\| 'ubuntu-24\.04' \}\}$")
 TRUSTED_WRITES = re.compile(r"^\s*(contents|actions|packages|id-token|deployments|attestations): write", re.M)
 # actions: write can start workflows too; cancel-on-close needs it to cancel runs and runs no checkout at all.
 CANCELS_RUNS = {"cancel-on-close.yml cancel"}
@@ -147,7 +147,21 @@ class OwnRunnerTests(unittest.TestCase):
             if "checks" in pools:
                 # SELF_HOSTED_CI=light: every checks job back to GitHub, the bots stay.
                 self.assertIn("vars.SELF_HOSTED_CI != 'light'", value, where)
-        self.assertGreaterEqual(count, 10)
+        self.assertGreaterEqual(count, len(VERIFY_PARTS))
+
+    def test_automatic_workflows_do_not_select_blacksmith_ubuntu_or_horizon_light(self):
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            if path.name == "testbox.yml":
+                continue
+            for name, block in jobs(path.read_text()):
+                with self.subTest(workflow=path.name, job=name):
+                    self.assertNotRegex(runs_on(block), r"blacksmith-\d+vcpu-ubuntu-2404|horizon-light")
+
+    def test_checks_pool_requires_explicit_opt_in(self):
+        self.assertEqual(
+            {where for where, _, _, _, _, pools in routed() if "checks" in pools},
+            {f"ci.yml {job}" for job in VERIFY_PARTS},
+        )
 
     def test_light_runners_take_main_code_only(self):
         for where, on, _, block, _, pools in routed():
@@ -178,7 +192,7 @@ class OwnRunnerTests(unittest.TestCase):
 
     def test_verify_parts_go_to_one_pool(self):
         ci = dict(jobs((WORKFLOWS / "ci.yml").read_text()))
-        # Every part goes to our checks runners or every part to Blacksmith's (only the size differs); verify itself
+        # Every part goes to our checks runners or every part to GitHub's; verify itself
         # only waits for them.
         for part in VERIFY_PARTS:
             with self.subTest(part=part):
@@ -965,6 +979,14 @@ class VerifyGateTests(unittest.TestCase):
     def passes(self, **results):
         return self.bash(self.gate["run"], {**self.PASSED, **results}).returncode == 0
 
+    def test_rust_tests_limit_resources_only_on_a_disposable_runner(self):
+        steps = self.jobs["verify-test"]["steps"]
+        cleanup, = [step for step in steps if "sudo rm -rf" in step.get("run", "")]
+        build, = [step for step in steps if "--message-format=json-render-diagnostics" in step.get("run", "")]
+        self.assertEqual(cleanup["if"], "runner.environment == 'github-hosted'")
+        self.assertLess(steps.index(cleanup), steps.index(build))
+        self.assertIn('echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"', cleanup["run"])
+
     def test_the_gate_reads_every_part_and_always_runs(self):
         self.assertEqual(self.jobs["verify"]["needs"], list(VERIFY_NEEDS))
         # Without always() a failed or skipped part would skip verify, which GitHub counts as passed.
@@ -1298,7 +1320,7 @@ class TryRunTests(unittest.TestCase):
 
 
 class NativeClippyTests(unittest.TestCase):
-    """native-clippy lints the platform-specific crates on hosted Windows and Blacksmith macOS. It follows verify-scope's Rust
+    """native-clippy lints the platform-specific crates on GitHub-hosted Windows and macOS. It follows verify-scope's Rust
     answer directly, beside verify-lint rather than after it, and the required verify aggregate judges it like the other parts
     that may be left out."""
 
@@ -1321,7 +1343,7 @@ class NativeClippyTests(unittest.TestCase):
         self.assertEqual(parsed["runs-on"], "${{ matrix.runner }}")
         self.assertEqual(parsed["strategy"]["matrix"]["include"], [
             {"os": "windows-latest", "runner": "windows-latest"},
-            {"os": "macos-15", "runner": "blacksmith-6vcpu-macos-15"},
+            {"os": "macos-15", "runner": "macos-15"},
         ])
         self.assertIn("contents: read", native)
         self.assertIn("persist-credentials: false", native)
