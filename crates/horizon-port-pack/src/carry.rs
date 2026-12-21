@@ -541,6 +541,25 @@ fn vanilla_advancement(v: &Value) -> bool {
                     namespace == "minecraft" && !path.is_empty()
                 })
             })
+            && v.get("requirements").is_none_or(|requirements| {
+                let Some(groups) = requirements.as_array() else {
+                    return false;
+                };
+                let mut named = BTreeSet::new();
+                for group in groups {
+                    let Some(group) = group.as_array().filter(|group| !group.is_empty()) else {
+                        return false;
+                    };
+                    for value in group {
+                        let Some(name) = value.as_str().filter(|name| criteria.contains_key(*name))
+                        else {
+                            return false;
+                        };
+                        named.insert(name);
+                    }
+                }
+                named.len() == criteria.len()
+            })
     })
 }
 

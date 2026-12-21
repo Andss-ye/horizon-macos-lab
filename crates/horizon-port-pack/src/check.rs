@@ -598,6 +598,41 @@ displayName = "Ruby"
     }
 
     #[test]
+    fn fabric_advancement_requirements_must_name_exactly_its_criteria() {
+        let dir = temp("fabric-advancement-requirements");
+        let out = dir.join("out");
+        for (requirements, verdict) in [
+            (r#"[["milestone","other"]]"#, Verdict::Works),
+            (r#"[["milestone","other","missing"]]"#, Verdict::No),
+            (r#"[["milestone"]]"#, Verdict::No),
+            (r#"[["milestone","other"],[]]"#, Verdict::No),
+            (r#"[["milestone","other",3]]"#, Verdict::No),
+            (r#"["milestone","other"]"#, Verdict::No),
+            ("{}", Verdict::No),
+        ] {
+            let json = format!(
+                r#"{{"criteria":{{"milestone":{{"trigger":"minecraft:inventory_changed"}},
+                    "other":{{"trigger":"minecraft:tick"}}}},"requirements":{requirements}}}"#
+            );
+            let path = jar(
+                &dir,
+                &[
+                    ("fabric.mod.json", FABRIC_DATA),
+                    (MILESTONE.0, json.as_bytes()),
+                ],
+            );
+            let check = check(&path, &out).unwrap();
+            assert_eq!(check.verdict, verdict, "{requirements}: {check:?}");
+            if verdict == Verdict::Works {
+                assert_eq!(check.ports, ["1 advancement"]);
+            } else {
+                assert!(check.ports.is_empty());
+            }
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_fabric_jar_with_only_an_entrypoint_does_not_run() {
         let dir = temp("fabric-code");
         let class = fabric_initializer();
