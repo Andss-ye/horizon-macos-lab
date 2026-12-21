@@ -1335,6 +1335,7 @@ struct Game<'a> {
     /// accounts), in place of the process's (P1's) for its connections and skin.
     split_auth: Option<std::sync::Arc<horizon_client::auth::AuthSession>>,
     focused: bool,
+    window_occluded: bool,
     /// The visible window of a game an agent started, until a person clicks into it: its
     /// pointer grab stays inside the game as `--offscreen`'s does, so the person's pointer is
     /// never taken, hidden or moved, and their keys and mouse don't reach the game.
@@ -11389,7 +11390,12 @@ impl Game<'_> {
                         self.last_presented
                             .on_presented(now, exporting.then_some(elapsed))
                     } else {
-                        let refused = self.renderer.as_ref().and_then(|r| r.not_drawn());
+                        let refused =
+                            if self.window_occluded && self.skips_render(framerate_limit.value) {
+                                Some(horizon_client::gfx::NotDrawn::Occluded)
+                            } else {
+                                self.renderer.as_ref().and_then(|r| r.not_drawn())
+                            };
                         self.last_presented.on_skipped(refused);
                         None
                     };
@@ -11850,6 +11856,7 @@ impl<'a> Game<'a> {
             split_hud: Default::default(),
             split_auth: None,
             focused: true,
+            window_occluded: false,
             unclaimed_window: false,
             unclaimed_modifiers: None,
             focus_after_run: None,

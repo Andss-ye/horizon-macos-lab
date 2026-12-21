@@ -109,6 +109,29 @@ fn resolve_framerate_limit(
     }
 }
 
+fn macos_window_frame_limit(
+    limit: i32,
+    option_limit: i32,
+    hidden: bool,
+    needs_render: bool,
+    focused: bool,
+    menu: bool,
+) -> i32 {
+    if hidden {
+        if needs_render {
+            limit.min(option_limit).min(10)
+        } else {
+            0
+        }
+    } else if !focused {
+        limit.min(option_limit).min(15)
+    } else if menu {
+        limit.min(option_limit).min(30)
+    } else {
+        limit
+    }
+}
+
 impl Game<'_> {
     pub(super) fn save_title_options(&mut self) {
         if let Some(title) = &self.title
@@ -973,6 +996,9 @@ impl Game<'_> {
     /// `FramerateLimitTracker.getFramerateLimit`: the Max Framerate option,
     /// throttled when minimised, idle, or in a menu without a world.
     pub(super) fn framerate_limit_and_cap(&self) -> FrameLimit {
+        if self.options.benchmark.is_some() {
+            return FrameLimit::UNLIMITED;
+        }
         let context = FrameContext {
             inactivity: if self.settings.inactivity_fps_limit == "minimized" {
                 InactivityFpsLimit::Minimized
@@ -995,8 +1021,26 @@ impl Game<'_> {
             has_screen: self.title.is_some() || self.screen != super::Screen::Playing,
             has_overlay: false,
         };
+        let option_limit = self.settings.max_fps as i32;
+        let mut limit = framerate_limit(option_limit, context);
+        if cfg!(target_os = "macos")
+            && self.window.is_some()
+            && !self.options.offscreen
+            && !self.options.paced_by_split
+            && !self.has_split_players()
+            && !self.scripted_run()
+        {
+            limit = macos_window_frame_limit(
+                limit,
+                option_limit,
+                self.window_occluded || context.iconified,
+                self.pack_reload.is_some() || self.pending_render_capture.is_some(),
+                context.focused,
+                !context.has_level || self.screen.is_pause_screen(),
+            );
+        }
         resolve_framerate_limit(
-            framerate_limit(self.settings.max_fps as i32, context),
+            limit,
             |limit| {
                 self.settings
                     .horizon
@@ -1343,7 +1387,7 @@ mod controller_context_tests {
 
 #[cfg(test)]
 mod frame_cap_tests {
-    use super::{FrameLimit, resolve_framerate_limit};
+    use super::{FrameLimit, macos_window_frame_limit, resolve_framerate_limit};
     use horizon_client::graphics::Graphics;
     use horizon_client::lang::{self, Language};
 
@@ -1354,6 +1398,38 @@ mod frame_cap_tests {
         } else {
             assert_eq!(limit.to_string(), expected.to_string());
         }
+    }
+
+    #[test]
+    fn macos_menus_and_unfocused_windows_render_less_without_raising_existing_limits() {
+        for (limit, option_limit, hidden, focused, menu, expected) in [
+            (120, 120, false, true, false, 120),
+            (120, 120, false, true, true, 30),
+            (60, 120, false, true, true, 30),
+            (60, 10, false, true, true, 10),
+            (120, 120, false, false, false, 15),
+            (60, 120, false, false, true, 15),
+            (10, 120, false, false, false, 10),
+            (120, 120, true, false, false, 0),
+            (10, 120, true, true, true, 0),
+        ] {
+            assert_eq!(
+                macos_window_frame_limit(limit, option_limit, hidden, false, focused, menu),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn a_hidden_window_with_pending_render_work_keeps_the_minimized_pace() {
+        assert_eq!(
+            macos_window_frame_limit(120, 120, true, true, false, false),
+            10
+        );
+        assert_eq!(
+            macos_window_frame_limit(10, 5, true, true, false, false),
+            5
+        );
     }
 
     #[test]
