@@ -1408,7 +1408,9 @@ pub fn carry(
                 crate::worldgen::convention_tags(&v, &mut item_tag_conventions);
             }
             if name.starts_with("assets/")
-                && (rel.starts_with("models/") || rel.starts_with("blockstates/"))
+                && (rel.starts_with("models/")
+                    || rel.starts_with("blockstates/")
+                    || rel.starts_with("items/"))
                 && name.ends_with(".json")
                 && let Ok(mut model) = serde_json::from_slice::<Value>(&bytes)
                 && renamed_assets(&mut model)
@@ -1913,7 +1915,12 @@ pub fn carry(
         // worn in its slot, one to a stack.
         let armor = tagged_armor(&inside);
         for m in item_models.union(&item_definitions) {
-            if blockstates.contains_key(m) || decl.join(format!("block/{m}.json")).exists() {
+            if blockstates.contains_key(m)
+                || fs::read(decl.join(format!("block/{m}.json")))
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                    .is_some_and(|block| block["item"] != json!(false))
+            {
                 continue;
             }
             let mut v = json!({"template": "minecraft:stick"});

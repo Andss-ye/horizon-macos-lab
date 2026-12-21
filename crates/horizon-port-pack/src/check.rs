@@ -459,6 +459,69 @@ displayName = "Ruby"
     }
 
     #[test]
+    fn a_modern_item_and_its_recipe_port_when_the_same_id_block_has_no_item() {
+        let dir = temp("modern-item-block-without-item");
+        let block = "data/ruby/horizon/block/charm.json";
+        let recipe = "data/ruby/recipe/charm.json";
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_DATA),
+                ("assets/ruby/items/charm.json", MODERN_ITEM),
+                (block, br#"{"template":"minecraft:stone","item":false}"#),
+                ("assets/ruby/items/covered.json", MODERN_ITEM),
+                (
+                    "data/ruby/horizon/block/covered.json",
+                    br#"{"template":"minecraft:stone"}"#,
+                ),
+                (
+                    recipe,
+                    br#"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:red_dye"],
+                        "result":{"id":"ruby:charm"}}"#,
+                ),
+            ],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 item", "1 recipe"]);
+        let carry = out.join("carry");
+        assert!(carry.join(recipe).is_file());
+        let package = horizon_mod_package::Package::read(&carry).unwrap();
+        let content =
+            horizon_mod_package::content::Content::read(&carry, &package.manifest).unwrap();
+        assert_eq!(content.blocks.len(), 2);
+        assert!(!content.blocks[0].item);
+        assert!(content.blocks[1].item);
+        assert_eq!(content.items.len(), 1);
+        assert_eq!(content.items[0].id, "ruby:charm");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn modern_fabric_item_definitions_upgrade_renamed_vanilla_models() {
+        let dir = temp("modern-item-rename");
+        let asset = "assets/ruby/items/charm.json";
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_DATA),
+                (
+                    asset,
+                    br#"{"model":{"type":"minecraft:model","model":"minecraft:item/chain"}}"#,
+                ),
+            ],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        let carried: serde_json::Value =
+            serde_json::from_slice(&fs::read(out.join("carry").join(asset)).unwrap()).unwrap();
+        assert_eq!(carried["model"]["model"], "minecraft:item/iron_chain");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_fabric_jar_with_only_an_entrypoint_does_not_run() {
         let dir = temp("fabric-code");
         let class = fabric_initializer();
