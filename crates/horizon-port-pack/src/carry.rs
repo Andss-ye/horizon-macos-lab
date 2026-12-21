@@ -465,16 +465,16 @@ pub fn renamed_assets(v: &mut Value) -> bool {
     }
 }
 
-fn renamed_item_definition(v: &mut Value) -> bool {
+fn visit_item_models(v: &mut Value, visit: &mut impl FnMut(&mut Value) -> bool) -> bool {
     match v {
         Value::Array(a) => a
             .iter_mut()
-            .fold(false, |changed, v| renamed_item_definition(v) | changed),
+            .fold(false, |changed, v| visit_item_models(v, visit) | changed),
         Value::Object(o) => o.iter_mut().fold(false, |changed, (key, v)| {
             let renamed = match key.as_str() {
                 "when" => false,
-                "model" | "base" if v.is_string() => renamed_assets(v),
-                _ => renamed_item_definition(v),
+                "model" | "base" if v.is_string() => visit(v),
+                _ => visit_item_models(v, visit),
             };
             changed | renamed
         }),
@@ -1373,6 +1373,7 @@ pub fn carry(
     let mut blockstates: BTreeMap<String, Value> = BTreeMap::new();
     let mut item_models = BTreeSet::new();
     let mut item_definitions = BTreeSet::new();
+    let mut definition_variants = BTreeSet::new();
     let mut functions = BTreeSet::new();
     // Models another item model's `overrides` switch to (trim looks, a bow's pull): variants, not items.
     let mut model_overrides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -1470,13 +1471,35 @@ pub fn carry(
                     || rel.starts_with("items/"))
                 && name.ends_with(".json")
                 && let Ok(mut model) = serde_json::from_slice::<Value>(&bytes)
-                && if rel.starts_with("items/") {
-                    renamed_item_definition(&mut model)
+            {
+                let changed = if let Some(stem) = rel
+                    .strip_prefix("items/")
+                    .and_then(|path| path.strip_suffix(".json"))
+                {
+                    let declares_item = own && model["model"]["type"].is_string();
+                    if declares_item {
+                        item_definitions.insert(stem.to_owned());
+                    }
+                    visit_item_models(&mut model, &mut |value| {
+                        let changed = renamed_assets(value);
+                        if declares_item
+                            && let Some(target) = value
+                                .as_str()
+                                .and_then(|reference| reference.split_once(':'))
+                                .filter(|(ns, _)| *ns == id)
+                                .and_then(|(_, path)| path.strip_prefix("item/"))
+                                .filter(|target| *target != stem)
+                        {
+                            definition_variants.insert(target.to_owned());
+                        }
+                        changed
+                    })
                 } else {
                     renamed_assets(&mut model)
+                };
+                if changed {
+                    bytes = serde_json::to_vec_pretty(&model).unwrap_or(bytes);
                 }
-            {
-                bytes = serde_json::to_vec_pretty(&model).unwrap_or(bytes);
             }
             if let Some(file) = rel
                 .strip_prefix("recipe/")
@@ -1704,16 +1727,6 @@ pub fn carry(
                     blockstates.insert(b.to_owned(), v);
                 }
             } else if let Some(m) = rel
-                .strip_prefix("items/")
-                .and_then(|m| m.strip_suffix(".json"))
-                .filter(|_| own && name.starts_with("assets/"))
-            {
-                if let Ok(v) = serde_json::from_slice::<Value>(&bytes)
-                    && v["model"]["type"].is_string()
-                {
-                    item_definitions.insert(m.to_owned());
-                }
-            } else if let Some(m) = rel
                 .strip_prefix("models/item/")
                 .and_then(|m| m.strip_suffix(".json"))
                 .filter(|_| own)
@@ -1778,9 +1791,9 @@ pub fn carry(
         )?;
     }
     report.advancements = advancements.len();
-    let variants = variant_models(&model_overrides);
+    definition_variants.extend(variant_models(&model_overrides));
     let registered = |m: &str| facts.is_some_and(|f| f.items.contains_key(&format!("{id}:{m}")));
-    item_models.retain(|m| !variants.contains(m) || registered(m));
+    item_models.retain(|m| !definition_variants.contains(m) || registered(m));
     // 1.21.4 moved item models behind `items/<name>.json` definitions.
     for m in &item_models {
         let def = inside.join(format!("assets/{id}/items/{m}.json"));
