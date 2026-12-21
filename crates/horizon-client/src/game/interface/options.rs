@@ -1034,7 +1034,7 @@ impl Game<'_> {
                 limit,
                 option_limit,
                 self.window_occluded || context.iconified,
-                self.pack_reload.is_some(),
+                self.pack_reload.is_some() || self.pending_render_capture.is_some(),
                 context.focused,
                 !context.has_level || self.screen.is_pause_screen(),
             );
