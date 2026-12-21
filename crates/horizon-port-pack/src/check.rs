@@ -170,6 +170,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         + machines
         + loot
         + report.worldgen
+        + report.functions
         + c.structures;
     for (n, one, many) in [
         (report.blocks.len(), "block", "blocks"),
@@ -178,6 +179,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         (machines, "machine recipe", "machine recipes"),
         (loot, "loot table", "loot tables"),
         (report.worldgen, "worldgen file", "worldgen files"),
+        (report.functions, "function", "functions"),
         (c.textures, "texture", "textures"),
     ] {
         if n > 0 {
@@ -273,7 +275,7 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         let what = if fabric_entrypoints || behaviour || check.code.classes > 0 {
             "everything it does is Java code, which Horizon doesn't run"
         } else {
-            "it has no blocks, items, recipes or worldgen"
+            "it has no blocks, items, recipes, functions or worldgen"
         };
         (Verdict::No, format!("Nothing to port: {what}."))
     } else if check.skipped.is_empty() {
@@ -326,6 +328,11 @@ displayName = "Ruby"
     const FABRIC_DATA: &[u8] = br#"{"schemaVersion": 1, "id": "ruby", "version": "1.0"}"#;
     const MODERN_ITEM: &[u8] =
         br#"{"model": {"type": "minecraft:model", "model": "minecraft:item/stick"}}"#;
+    const GREET: (&str, &[u8]) = ("data/ruby/function/greet.mcfunction", b"say Hello\n");
+    const LOAD_TAG: (&str, &[u8]) = (
+        "data/minecraft/tags/function/load.json",
+        br##"{"values":["#ruby:startup"]}"##,
+    );
 
     fn temp(name: &str) -> std::path::PathBuf {
         let dir =
@@ -528,6 +535,61 @@ displayName = "Ruby"
             carried["model"]["fallback"]["base"],
             "minecraft:item/iron_chain"
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_functions_and_their_tags_port_without_java() {
+        let dir = temp("fabric-functions");
+        let own_tag = (
+            "data/ruby/tags/function/startup.json",
+            br#"{"values":["ruby:greet"]}"#.as_slice(),
+        );
+        let path = jar(
+            &dir,
+            &[("fabric.mod.json", FABRIC_DATA), GREET, LOAD_TAG, own_tag],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::Works, "{check:?}");
+        assert_eq!(check.ports, ["1 function"]);
+        for (name, bytes) in [GREET, LOAD_TAG, own_tag] {
+            assert_eq!(fs::read(out.join("carry").join(name)).unwrap(), bytes);
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fabric_functions_port_but_their_java_entrypoint_does_not_run() {
+        let dir = temp("fabric-functions-with-java");
+        let path = jar(&dir, &[("fabric.mod.json", FABRIC_WITH_ENTRYPOINT), GREET]);
+        let check = check(&path, &dir.join("out")).unwrap();
+        assert_eq!(check.verdict, Verdict::Partly, "{check:?}");
+        assert_eq!(check.ports, ["1 function"]);
+        assert!(check.summary.contains("Java entrypoints"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn tags_and_functions_outside_the_carried_function_directory_do_not_count() {
+        let dir = temp("fabric-no-carried-functions");
+        let foreign = "data/minecraft/function/greet.mcfunction";
+        let path = jar(
+            &dir,
+            &[
+                ("fabric.mod.json", FABRIC_DATA),
+                LOAD_TAG,
+                (foreign, GREET.1),
+                ("data/ruby/function/Invalid.mcfunction", GREET.1),
+                ("assets/ruby/function/greet.mcfunction", GREET.1),
+            ],
+        );
+        let out = dir.join("out");
+        let check = check(&path, &out).unwrap();
+        assert_eq!(check.verdict, Verdict::No, "{check:?}");
+        assert!(check.ports.is_empty());
+        assert!(out.join("outside").join(foreign).is_file());
+        assert!(out.join("carry").join(LOAD_TAG.0).is_file());
         fs::remove_dir_all(&dir).unwrap();
     }
 
