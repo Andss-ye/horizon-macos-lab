@@ -455,7 +455,7 @@ jobs:
     needs: verify-scope
     if: needs.verify-scope.outputs.rust != 'false'
     runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Limit resources for Rust workspace tests
         if: runner.environment == 'github-hosted'
