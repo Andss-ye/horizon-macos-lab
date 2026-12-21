@@ -466,7 +466,7 @@ jobs:
           echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
           echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
           echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
-          echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=1" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=2" >> "$GITHUB_ENV"
       - name: Enable swap for Rust workspace tests
         if: runner.environment == 'github-hosted'
         run: |
@@ -538,25 +538,32 @@ jobs:
       # rebuilt its whole selection from the bottom and never reused main's build in the build folder. With the folder
       # warm, the workspace build costs only what changed; running every test costs ~35 s (#18025's cold run: unit
       # tests 17 s, content-root 4 s, doc tests 13 s).
-      - name: Test Rust core and voxel kernel correctness
+      - name: Build Rust workspace test binaries
+        timeout-minutes: 40
         env:
           HOSTED: ${{ runner.environment == 'github-hosted' }}
-          TESTED: ${{ steps.queued.outputs.tested }}
           # main's pushes record per-crate build times (#18047); the later runs rebuild nothing, so only the first has it.
           TIMINGS: ${{ github.ref == 'refs/heads/main' && '--timings' || '' }}
         run: |
           if [ "$HOSTED" = true ]; then
-            stdbuf -oL free -m -s 30 &
+            bash tools/ci/load_probe.sh --watch &
             probe=$!
-            trap 'kill "$probe" 2>/dev/null || true; df -h . || true' EXIT
-          fi
-          # A commit the queue already tested is only built, with the same arguments, so the build folder keeps main's build.
-          if [ "$TESTED" = true ]; then
-            cargo +stable test --locked --workspace --lib --bins --tests --no-run $TIMINGS
-            exit 0
+            trap 'kill "$probe" 2>/dev/null || true; wait "$probe" 2>/dev/null || true; df -h . || true' EXIT
           fi
           # Keep Cargo diagnostics on stderr without printing all artifact records to the CI log.
           cargo +stable test --locked --workspace --lib --bins --tests --no-run $TIMINGS --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo-messages.json"
+      - name: Test Rust core and voxel kernel correctness
+        # A commit the queue already tested is only built, so the build folder keeps main's build.
+        if: steps.queued.outputs.tested != 'true'
+        timeout-minutes: 15
+        env:
+          HOSTED: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          if [ "$HOSTED" = true ]; then
+            bash tools/ci/load_probe.sh --watch &
+            probe=$!
+            trap 'kill "$probe" 2>/dev/null || true; wait "$probe" 2>/dev/null || true; df -h . || true' EXIT
+          fi
           # The build is done and Cargo holds no lock while tests run, so the three test phases share the 16 cores
           # (the build leaves them ~70% idle, and one binary at a time left them idle again: horizon-world's unit
           # tests alone ran 48 s with the other binaries waiting). The unit and integration binaries run 4 at a time
@@ -564,26 +571,19 @@ jobs:
           # tests (#[ignore]d: minutes each on a laptop; they need the prepared vanilla data, so without it they pass at
           # once) and the doc tests run beside them. The target selection stays identical to the build's, to avoid
           # recompiling the workspace with a different dependency graph.
-          logs="$RUNNER_TEMP/test-phases"
-          mkdir -p "$logs"
-          python3 tools/ci/run_test_binaries.py --jobs 4 --from-messages "$RUNNER_TEMP/cargo-messages.json" -- cargo +stable test --locked --workspace --lib --bins --tests \
-            > "$logs/unit.log" 2>&1 &
+          python3 -u tools/ci/run_test_binaries.py --live-warnings --jobs 4 --from-messages "$RUNNER_TEMP/cargo-messages.json" -- cargo +stable test --locked --workspace --lib --bins --tests &
           unit=$!
-          cargo +stable test --locked --workspace --lib --bins --tests mod_content::tests:: -- --ignored \
-            > "$logs/content-root.log" 2>&1 &
+          cargo +stable test --locked --workspace --lib --bins --tests mod_content::tests:: -- --ignored &
           content=$!
-          cargo +stable test --locked --workspace --doc > "$logs/doc.log" 2>&1 &
+          cargo +stable test --locked --workspace --doc &
           doc=$!
           status=0
           for phase in unit:$unit content-root:$content doc:$doc; do
             name=${phase%%:*}
             if wait "${phase#*:}"; then
-              echo "::group::$name tests passed"
-              cat "$logs/$name.log"
-              echo "::endgroup::"
+              echo "$name tests passed"
             else
               echo "::error::The $name tests failed"
-              cat "$logs/$name.log"
               status=1
             fi
           done

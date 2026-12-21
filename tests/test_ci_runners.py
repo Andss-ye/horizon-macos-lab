@@ -986,8 +986,25 @@ class VerifyGateTests(unittest.TestCase):
         self.assertEqual(cleanup["if"], "runner.environment == 'github-hosted'")
         self.assertLess(steps.index(cleanup), steps.index(build))
         self.assertIn('echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"', cleanup["run"])
-        self.assertIn('echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=1" >> "$GITHUB_ENV"',
+        self.assertIn('echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-Zthreads=2" >> "$GITHUB_ENV"',
                       cleanup["run"])
+
+    def test_rust_build_and_test_have_separate_deadlines_and_live_diagnostics(self):
+        steps = self.jobs["verify-test"]["steps"]
+        build, = [step for step in steps if "--message-format=json-render-diagnostics" in step.get("run", "")]
+        tests, = [step for step in steps if "run_test_binaries.py" in step.get("run", "")]
+        self.assertLess(steps.index(build), steps.index(tests))
+        self.assertEqual(build["timeout-minutes"], 40)
+        self.assertEqual(tests["timeout-minutes"], 15)
+        self.assertEqual(tests["if"], "steps.queued.outputs.tested != 'true'")
+        self.assertIn('--no-run $TIMINGS --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo-messages.json"',
+                      build["run"])
+        self.assertIn('--live-warnings --jobs 4 --from-messages "$RUNNER_TEMP/cargo-messages.json"', tests["run"])
+        self.assertIn("--lib --bins --tests mod_content::tests:: -- --ignored", tests["run"])
+        self.assertIn("cargo +stable test --locked --workspace --doc", tests["run"])
+        self.assertNotIn("--quiet", tests["run"])
+        for phase in (build, tests):
+            self.assertIn("bash tools/ci/load_probe.sh --watch &", phase["run"])
 
     def test_rust_tests_enable_swap_before_build_only_on_a_disposable_runner(self):
         steps = self.jobs["verify-test"]["steps"]
